@@ -40,6 +40,7 @@ const DEFAULTS = {
   idleAlpha: 45,       // fare uzaktayken koyuluk (%)
   hoverAlpha: 70,      // fare üzerindeyken koyuluk (%)
   accent: 'auto',      // 'auto' = duvar kâğıdından; ya da '#rrggbb'
+  tint: 30,            // adanın arka planı vurgu rengine ne kadar boyansın (%)
   showStats: true,     // boştaki adada CPU / RAM göster
   tools: ALL_TOOLS.slice(),
 };
@@ -50,6 +51,7 @@ function configPayload() {
     idleAlpha: settings.idleAlpha,
     hoverAlpha: settings.hoverAlpha,
     accent: settings.accent,
+    tint: settings.tint,
     showStats: settings.showStats,
     tools: settings.tools,
     awake: !!awakeId,
@@ -582,10 +584,23 @@ function openSettings() {
   settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
   centerOnIslandDisplay(settingsWin);
   settingsWin.once('ready-to-show', () => bringToFront(settingsWin));
-  settingsWin.on('closed', () => { settingsWin = null; });
+  settingsWin.on('closed', () => {
+    settingsWin = null;
+    send('config', configPayload()); // kaydedilmemiş önizleme varsa geri al
+  });
   send('collapse'); // genişlemiş ada ayar penceresinin üstünü kapatmasın
 }
 
+// Ayarlar penceresinden canlı önizleme (kaydetmeden adaya uygula)
+ipcMain.on('settings:preview', (_e, p) => {
+  const look = {};
+  if (p.appearance === 'glass' || p.appearance === 'solid') look.appearance = p.appearance;
+  for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
+  if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
+  send('config', { ...configPayload(), ...look });
+});
+// Kaydetmeden kapatılırsa kayıtlı görünüme dön
+ipcMain.on('settings:revert', () => send('config', configPayload()));
 ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
 ipcMain.handle('settings:save', async (_e, s) => {
   const result = { ok: true };
@@ -594,6 +609,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.idleAlpha = Math.max(10, Math.min(100, Math.round(Number(s.idleAlpha) || 45)));
   settings.hoverAlpha = Math.max(10, Math.min(100, Math.round(Number(s.hoverAlpha) || 70)));
   settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';
+  settings.tint = Math.max(0, Math.min(80, Math.round(Number(s.tint) || 0)));
   settings.showStats = !!s.showStats;
   settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
   if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);

@@ -15,8 +15,13 @@
   --idle-alpha: .45;
   --hover-alpha: .70;
   --island-alpha: var(--idle-alpha);
+  /* Ada tonu: siyah ile vurgu renginin karışımı (yoğunluk ayarlardan) */
+  --tint: .30;
+  --ui-soft: color-mix(in srgb, var(--ui) 72%, #fff);
 }
 body.hot { --island-alpha: var(--hover-alpha); }
+/* body seviyesinde: fare üzerindeyken değişen koyuluğu kullansın */
+body { --island-bg: linear-gradient(rgb(from var(--ui) r g b / calc(var(--tint) * .85)), rgb(from var(--ui) r g b / calc(var(--tint) * .85))), rgb(0 0 0 / var(--island-alpha)); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -48,7 +53,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   width: 200px;
   height: 32px;
   border-radius: 16px;
-  background: rgba(0, 0, 0, var(--island-alpha));
+  background: var(--island-bg);
   overflow: hidden;
   transform: translateX(-50%);
   transition:
@@ -72,7 +77,7 @@ body.appear #island { animation: appear .55s var(--spring); }
 
 /* Cam: duvar kâğıdının bulanık kopyası, ekrandaki yerine hizalı */
 .glass { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; background-repeat: no-repeat; background-position: center; background-size: cover; display: none; }
-.glass::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--island-alpha)); transition: background-color .25s var(--ease); }
+.glass::after { content: ''; position: absolute; inset: 0; background: var(--island-bg); transition: background-color .25s var(--ease); }
 body.glass-on .glass { display: block; }
 body.glass-on #island, body.glass-on #bubble { background: transparent; }
 
@@ -136,7 +141,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 /* HUD */
 #v-hud { width: 290px; height: 36px; gap: 10px; padding: 0 14px; }
 .hud-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
-#hud-fill { height: 100%; width: 0; background: var(--fg); border-radius: 3px; transition: width .15s var(--ease); }
+#hud-fill { height: 100%; width: 0; background: var(--ui-soft); border-radius: 3px; transition: width .15s var(--ease); }
 #hud-val { width: 26px; text-align: right; font-size: 12px; color: var(--muted); }
 
 /* Bildirim */
@@ -171,7 +176,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .m-progress .num { width: 40px; }
 #x-rem { text-align: right; }
 .track { flex: 1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
-#x-fill { height: 100%; width: 0; background: var(--fg); border-radius: 3px; }
+#x-fill { height: 100%; width: 0; background: var(--ui-soft); border-radius: 3px; }
 .m-ctrl { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 8px; }
 .btn { width: 26px; height: 26px; padding: 2px; border-radius: 50%; transition: transform .15s var(--ease), opacity .15s; }
 .btn.big { width: 34px; height: 34px; }
@@ -184,7 +189,8 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 #x-media[hidden] + #x-tools { padding-top: 2px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
 .tile .t-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--tile); display: flex; align-items: center; justify-content: center; transition: background .15s, transform .15s var(--ease); }
-.tile .t-ic svg { width: 20px; height: 20px; }
+.tile .t-ic svg { width: 20px; height: 20px; fill: var(--ui-soft); }
+.tile.on .t-ic svg { fill: #fff; }
 .tile:hover .t-ic { background: var(--tile-hover); transform: translateY(-1px); }
 .tile:active .t-ic { transform: scale(.93); }
 .tile .t-lb { font-size: 10px; color: var(--muted); white-space: nowrap; max-width: 52px; overflow: hidden; text-overflow: ellipsis; }
@@ -198,7 +204,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .wx-full:empty { display: none; }
 .wx-full { color: var(--fg); }
 .btn-ghost { color: var(--fg); }
-#s-vol { -webkit-appearance: none; appearance: none; width: 92px; height: 5px; border-radius: 3px; background: var(--line); outline: none; cursor: pointer; }
+#s-vol { -webkit-appearance: none; appearance: none; width: 92px; height: 5px; border-radius: 3px; background: linear-gradient(to right, var(--ui-soft) var(--v, 50%), var(--line) var(--v, 50%)); outline: none; cursor: pointer; }
 #s-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--fg); }
 #s-net { color: var(--fg); }
 #s-net.off { color: var(--red); }
@@ -284,7 +290,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
   height: 36px;
   border-radius: 50%;
   overflow: hidden;
-  background: rgba(0, 0, 0, var(--island-alpha));
+  background: var(--island-bg);
   opacity: 0;
   transform: scale(.3);
   transition: opacity .3s var(--ease), transform .5s var(--spring), left .5s var(--spring);

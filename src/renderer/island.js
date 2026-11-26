@@ -54,7 +54,7 @@ const S = {
   timer: { total: 0, endAt: 0, remaining: 0, running: false },
   visible: true, weather: null, calendar: null, fired: new Set(),
   stats: null, clips: [],
-  cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
+  cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', tint: 30, showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
   geo: { dx: 0, dy: 0, dw: 1920, dh: 1080 },
   wallAccent: null,
 };
@@ -206,6 +206,7 @@ function applyLook() {
   const root = document.documentElement.style;
   root.setProperty('--idle-alpha', (c.idleAlpha / 100).toFixed(2));
   root.setProperty('--hover-alpha', (c.hoverAlpha / 100).toFixed(2));
+  root.setProperty('--tint', ((c.tint ?? 30) / 100).toFixed(2));
   const glassOn = c.appearance === 'glass' && !!S.wallBlur;
   document.body.classList.toggle('glass-on', glassOn);
   if (glassOn) for (const gl of document.querySelectorAll('.glass')) gl.style.backgroundImage = `url(${S.wallBlur})`;
@@ -543,13 +544,14 @@ function onVolume(v) {
   const changed = !first && (Math.abs(v.level - S.volume) > 0.004 || v.muted !== S.muted);
   S.volume = v.level; S.muted = v.muted;
   if (!S.draggingVol) $('s-vol').value = Math.round(v.level * 100);
+  $('s-vol').style.setProperty('--v', $('s-vol').value + '%');
   $('s-mute').innerHTML = v.muted || v.level === 0 ? ICON.mute : v.level < 0.5 ? ICON.volLow : ICON.vol;
   if (changed && !S.draggingVol) showVolumeHud();
 }
 const vol = $('s-vol');
 vol.addEventListener('pointerdown', () => (S.draggingVol = true));
 vol.addEventListener('pointerup', () => setTimeout(() => (S.draggingVol = false), 400));
-vol.addEventListener('input', () => bridge.setVolume(vol.value / 100));
+vol.addEventListener('input', () => { vol.style.setProperty('--v', vol.value + '%'); bridge.setVolume(vol.value / 100); });
 $('s-mute').onclick = () => bridge.toggleMute();
 
 function updateNet() {

@@ -152,7 +152,12 @@
               <input type="color" id="customColor" title="Özel renk">
             </div>
           </div>
+          <div class="row">
+            <div class="lbl"><b>Ada tonu</b><span>Adanın arka planı vurgu rengine ne kadar boyansın. %0 = siyah</span></div>
+            <div class="range"><input type="range" id="tint" min="0" max="80"><output id="tintV"></output></div>
+          </div>
         </div>
+        <div class="hint">Değişiklikler adada anında önizlenir; kalıcı olması için <b>Kaydet</b>'e basın.</div>
       </section>
 
       <!-- ARAÇLAR -->
@@ -233,9 +238,21 @@
       document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
       document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === b.dataset.sec));
     });
-    const bindRange = (id) => { const r = $(id), o = $(id + 'V'); const f = () => (o.textContent = '%' + r.value); r.oninput = f; f(); };
+    // Görünüm değişikliklerini adada anında göster
+    const look = () => ({
+      appearance: document.querySelector('input[name=appearance]:checked')?.value,
+      idleAlpha: +$('idleAlpha').value,
+      hoverAlpha: +$('hoverAlpha').value,
+      tint: +$('tint').value,
+      accent,
+    });
+    let loaded = false;
+    const preview = () => { if (loaded) settingsApi.preview(look()); };
+    const bindRange = (id) => { const r = $(id), o = $(id + 'V'); const f = () => { o.textContent = '%' + r.value; preview(); }; r.oninput = f; f(); };
+    document.querySelectorAll('input[name=appearance]').forEach((x) => (x.onchange = preview));
     function setAccent(c) {
       accent = c;
+      preview();
       document.querySelectorAll('#colors button').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
       if (c !== 'auto' && !document.querySelector(`#colors button[data-c="${c}"]`)) $('customColor').value = c;
     }
@@ -251,6 +268,7 @@
       document.querySelector(`input[name=appearance][value=${s.appearance || 'glass'}]`).checked = true;
       $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
+      $('tint').value = s.tint ?? 30; bindRange('tint');
       setAccent(s.accent || 'auto');
       const tools = $('tools');
       for (const t of s.allTools) {
@@ -262,6 +280,7 @@
       $('ics').value = (s.icsUrls || []).join('\n');
       $('rem').value = String(s.reminderMin);
       if (![...$('rem').options].some((o) => o.value === String(s.reminderMin))) $('rem').value = '10';
+      loaded = true;
     }
     $('save').onclick = async () => {
       $('save').disabled = true;
@@ -273,6 +292,7 @@
         appearance: document.querySelector('input[name=appearance]:checked').value,
         idleAlpha: +$('idleAlpha').value,
         hoverAlpha: +$('hoverAlpha').value,
+        tint: +$('tint').value,
         accent,
         tools: [...document.querySelectorAll('[data-tool]')].filter((x) => x.checked).map((x) => x.dataset.tool),
         city: $('city').value,
