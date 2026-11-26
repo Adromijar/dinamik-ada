@@ -1,0 +1,998 @@
+// Dinamik Ada — arayüz mantığı
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Simgeler ----------
+const P = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const ICON = {
+  play: P('M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z'),
+  pause: P('M7 5h3.5v14H7zM13.5 5H17v14h-3.5z'),
+  next: P('M4 6.2v11.6a.8.8 0 0 0 1.2.7L13 13.6v4.2a.8.8 0 0 0 1.2.7l8.4-5.8a.8.8 0 0 0 0-1.4l-8.4-5.8a.8.8 0 0 0-1.2.7v4.2L5.2 5.5a.8.8 0 0 0-1.2.7z'),
+  prev: P('M20 6.2v11.6a.8.8 0 0 1-1.2.7L11 13.6v4.2a.8.8 0 0 1-1.2.7l-8.4-5.8a.8.8 0 0 1 0-1.4l8.4-5.8a.8.8 0 0 1 1.2.7v4.2l7.8-4.7a.8.8 0 0 1 1.2.7z'),
+  timer: P('M9 1h6v2H9zm10.03 6.39 1.42-1.42-1.41-1.41-1.42 1.42A8.96 8.96 0 0 0 12 4a9 9 0 1 0 9 9 8.96 8.96 0 0 0-1.97-5.61zM13 14h-2V8h2z'),
+  reset: P('M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 1 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z'),
+  vol: P('M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.47 4.47 0 0 0 2.5-4zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z'),
+  volLow: P('M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.47 4.47 0 0 0 2.5-4z'),
+  mute: P('M16.5 12A4.5 4.5 0 0 0 14 8v2.18l2.45 2.45c.03-.2.05-.41.05-.63zM19 12c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z'),
+  wifi: P('M12 18.5a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5zM2.1 8.9l1.6 1.6a11.8 11.8 0 0 1 16.6 0l1.6-1.6a14 14 0 0 0-19.8 0zm3.6 3.6 1.6 1.6a6.7 6.7 0 0 1 9.4 0l1.6-1.6a9 9 0 0 0-12.6 0z'),
+  wifiOff: P('M2.3 3.7 3.7 2.3l18 18-1.4 1.4-6.2-6.2a3.9 3.9 0 0 0-4.5.6L8 14.5a6.7 6.7 0 0 1 3.3-1.8L8.6 10A9.3 9.3 0 0 0 5.7 12.5L4.1 11a11.6 11.6 0 0 1 2.8-2.7L5.1 6.5c-1.1.6-2.1 1.4-3 2.4L.5 7.3a14 14 0 0 1 3.1-2.5zM12 18.5a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zm0-14.5a14 14 0 0 1 11.5 3.3l-1.6 1.6A11.8 11.8 0 0 0 11 6.3z'),
+  bolt: P('M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51C12.96 17.5 11 21 11 21z'),
+  bell: P('M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z'),
+  music: P('M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z'),
+  calendar: P('M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zM5 9h14v11H5V9zm2 2v3h3v-3H7z'),
+  info: P('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z'),
+  back: P('M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z'),
+  screenshot: P('M4 4h5V2H4a2 2 0 0 0-2 2v5h2V4zm16-2h-5v2h5v5h2V4a2 2 0 0 0-2-2zM4 15H2v5a2 2 0 0 0 2 2h5v-2H4v-5zm16 5h-5v2h5a2 2 0 0 0 2-2v-5h-2v5zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'),
+  color: P('M20.7 5.6 18.4 3.3a1 1 0 0 0-1.4 0l-3.1 3.1-1.9-1.9-1.4 1.4 1.4 1.4L3 16.3V21h4.7l9-9 1.4 1.4 1.4-1.4-1.9-1.9 3.1-3.1a1 1 0 0 0 0-1.4zM6.9 19H5v-1.9l8-8 1.9 1.9-8 8z'),
+  clipboard: P('M19 3h-4.2A3 3 0 0 0 12 1a3 3 0 0 0-2.8 2H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm7 17H5V5h2v3h10V5h2v15zM7 11h10v2H7zm0 4h7v2H7z'),
+  awake: P('M18.5 3H6a2 2 0 0 0-2 2v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-1h.5A2.5 2.5 0 0 0 23 9.5v-4A2.5 2.5 0 0 0 20.5 3h-2zM18 13a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V5h12v8zm3-3.5a.5.5 0 0 1-.5.5H20V5h.5a.5.5 0 0 1 .5.5v4zM2 21h18v2H2z'),
+  calc: P('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 18H7V4h10v16zM8 5h8v4H8zm0 6h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm-6 3h2v2H8zm3 0h2v2h-2zm3 0h2v5h-2zm-6 3h2v2H8zm3 0h2v2h-2z'),
+  notes: P('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 12h8v2H8zm0 4h8v2H8zm0-8h3v2H8z'),
+  gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
+};
+document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = ICON[el.dataset.icon] || ''));
+document.querySelectorAll('[data-back]').forEach((el) => { el.innerHTML = ICON.back; el.title = 'Geri'; el.onclick = () => showPage('home'); });
+
+const battSvg = (level, charging) => {
+  const w = Math.max(1.5, 13 * level);
+  const col = charging ? '#30d158' : level <= 0.2 ? '#ff453a' : 'currentColor';
+  return `<svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="17" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="21" y="10.5" width="1.5" height="3" rx=".75" fill="currentColor" fill-opacity=".5"/><rect x="4.5" y="9.5" width="${w}" height="5" rx="1.2" fill="${col}"/></svg>`;
+};
+
+// ---------- Köprü (Electron dışında demo modu) ----------
+const bridge = window.ada || makeDemoBridge();
+window.bridge = bridge;
+
+// ---------- Durum ----------
+const S = {
+  media: null, receivedAt: 0, art: null, artKey: null,
+  hovered: false, pinned: false, page: 'home',
+  notif: null, queue: [], hud: null,
+  volume: null, muted: false, draggingVol: false,
+  battery: null, online: navigator.onLine,
+  timer: { total: 0, endAt: 0, remaining: 0, running: false },
+  visible: true, weather: null, calendar: null, fired: new Set(),
+  stats: null, clips: [],
+  cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
+  geo: { dx: 0, dy: 0, dw: 1920, dh: 1080 },
+  wallAccent: null,
+};
+
+const SIZES = {
+  idle: [0, 32, 16],       // genişlik içerikten ölçülür
+  compact: [400, 36, 18],
+  ctimer: [200, 36, 18],
+  hud: [290, 36, 18],
+  notif: [380, 76, 30],
+  expanded: [0, 0, 34],    // sayfaya göre
+};
+const VIEW_IDS = { idle: 'v-idle', compact: 'v-compact', ctimer: 'v-ctimer', hud: 'v-hud', notif: 'v-notif', expanded: 'v-expanded' };
+
+const island = $('island');
+const bubble = $('bubble');
+
+// ---------- Yardımcılar ----------
+const pad = (n) => String(n).padStart(2, '0');
+const fmtClock = (sec) => {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+};
+const fmtTimer = (ms) => {
+  const sec = Math.ceil(ms / 1000);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+};
+const prettyApp = (id = '') => {
+  const n = id.split('!').pop().replace(/\.exe$/i, '');
+  const map = { msedge: 'Microsoft Edge', chrome: 'Chrome', spotify: 'Spotify', firefox: 'Firefox', vlc: 'VLC', 'microsoft.zunemusic_8wekyb3d8bbwe': 'Medya Oynatıcı' };
+  return map[n.toLowerCase()] || n.replace(/^(\w+\.)+/, '').replace(/_\w+$/, '') || 'Medya';
+};
+const fmtBytes = (b) => {
+  if (b == null) return '–';
+  if (b < 1024) return `${Math.round(b)} B/s`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB/s`;
+  return `${(b / 1048576).toFixed(1)} MB/s`;
+};
+const fmtGB = (b) => (b / 1073741824).toFixed(1).replace('.', ',');
+
+const isPlaying = () => S.media && S.media.active && S.media.status === 'Playing';
+const timerActive = () => S.timer.total > 0;
+const timerLeft = () => (S.timer.running ? Math.max(0, S.timer.endAt - Date.now()) : S.timer.remaining);
+
+function mediaPosition() {
+  const m = S.media;
+  if (!m || !m.duration) return 0;
+  let pos = m.position;
+  if (m.status === 'Playing') {
+    const since = m.updatedAt > 0 ? Date.now() - m.updatedAt : Date.now() - S.receivedAt;
+    pos += Math.max(0, since) / 1000;
+  }
+  return Math.min(pos, m.duration);
+}
+
+// ---------- Durum makinesi ----------
+function computeState() {
+  if (S.notif) return 'notif';
+  if (S.hovered || S.pinned) return 'expanded';
+  if (S.hud && S.hud.until > Date.now()) return 'hud';
+  if (isPlaying()) return 'compact';
+  if (timerActive()) return 'ctimer';
+  return 'idle';
+}
+
+let current = null;
+function render() {
+  const st = computeState();
+  let [w, h, r] = SIZES[st];
+  if (st === 'idle') w = Math.max(160, $('v-idle').offsetWidth);
+  if (st === 'expanded') {
+    const pg = $('p-' + S.page);
+    w = +pg.dataset.w;
+    $('v-expanded').style.width = w + 'px';
+    h = pg.offsetHeight;
+  }
+
+  const showBubble = st === 'compact' && timerActive();
+  const gap = 8, bw = 36;
+  const shift = showBubble ? -(bw + gap) / 2 : 0;
+
+  island.style.width = w + 'px';
+  island.style.height = h + 'px';
+  island.style.borderRadius = r + 'px';
+  island.style.transform = `translateX(calc(-50% + ${shift}px))`;
+  island.classList.toggle('big', st === 'expanded' || st === 'notif');
+
+  bubble.classList.toggle('show', showBubble);
+  bubble.style.left = `calc(50% + ${shift + w / 2 + gap}px)`;
+
+  if (st !== current) {
+    for (const [k, id] of Object.entries(VIEW_IDS)) $(id).classList.toggle('active', k === st);
+    current = st;
+  }
+  followGlass();
+}
+
+// ---------- Cam efekti ----------
+// Duvar kâğıdının bulanık kopyası, adanın ekrandaki konumuna göre kaydırılır.
+// Yalnızca boyut değişirken (animasyon süresince) her karede hizalanır.
+let glassUntil = 0, glassRaf = 0;
+function syncGlass() {
+  if (!document.body.classList.contains('glass-on')) return;
+  for (const el of [island, bubble]) {
+    const g = el.querySelector('.glass');
+    const r = el.getBoundingClientRect();
+    g.style.left = -(S.geo.dx + r.left) + 'px';
+    g.style.top = -(S.geo.dy + r.top) + 'px';
+  }
+}
+function followGlass() {
+  if (!document.body.classList.contains('glass-on')) return;
+  glassUntil = performance.now() + 700;
+  if (glassRaf) return;
+  const step = () => {
+    syncGlass();
+    glassRaf = performance.now() < glassUntil ? requestAnimationFrame(step) : 0;
+  };
+  glassRaf = requestAnimationFrame(step);
+}
+function onGeometry(g) {
+  S.geo = g;
+  for (const gl of document.querySelectorAll('.glass')) {
+    gl.style.width = g.dw + 'px';
+    gl.style.height = g.dh + 'px';
+  }
+  followGlass();
+}
+function onWallpaper(dataUrl) {
+  if (!dataUrl) { S.wallBlur = null; S.wallAccent = null; applyLook(); return; }
+  const img = new Image();
+  img.onload = () => {
+    // Küçük tuvalde bir kez bulanıklaştır (CSS filtresi her karede çalışmasın)
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = Math.max(1, Math.round(240 * img.naturalHeight / img.naturalWidth));
+    const x = c.getContext('2d');
+    x.filter = 'blur(7px) saturate(1.5)';
+    x.drawImage(img, -12, -12, c.width + 24, c.height + 24);
+    S.wallBlur = c.toDataURL('image/jpeg', 0.85);
+    S.wallAccent = vividColor(img);
+    applyLook();
+  };
+  img.src = dataUrl;
+}
+function applyLook() {
+  const c = S.cfg;
+  const root = document.documentElement.style;
+  root.setProperty('--idle-alpha', (c.idleAlpha / 100).toFixed(2));
+  root.setProperty('--hover-alpha', (c.hoverAlpha / 100).toFixed(2));
+  const glassOn = c.appearance === 'glass' && !!S.wallBlur;
+  document.body.classList.toggle('glass-on', glassOn);
+  if (glassOn) for (const gl of document.querySelectorAll('.glass')) gl.style.backgroundImage = `url(${S.wallBlur})`;
+  const ui = c.accent !== 'auto' ? c.accent : S.wallAccent ? `rgb(${S.wallAccent.join(',')})` : '#0a84ff';
+  root.setProperty('--ui', ui);
+  render();
+}
+
+// Görseldeki en canlı renk (duvar kâğıdı / kapak) — çok koyu veya renksizse null
+function vividColor(img, size = 32) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0, size, size);
+  const d = x.getImageData(0, 0, size, size).data;
+  let r = 0, g = 0, b = 0, n = 0, best = null, bestScore = -1;
+  for (let i = 0; i < d.length; i += 4) {
+    const R = d[i], G = d[i + 1], B = d[i + 2];
+    const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    const sat = mx ? (mx - mn) / mx : 0;
+    const score = sat * 0.7 + (mx / 255) * 0.3;
+    if (mx > 60 && sat > 0.35) { r += R; g += G; b += B; n++; }
+    if (score > bestScore) { bestScore = score; best = [R, G, B]; }
+  }
+  let rgb = n > size * size * 0.02 ? [r / n, g / n, b / n] : bestScore > 0.45 ? best : null;
+  if (!rgb) return null;
+  const mx = Math.max(...rgb);
+  if (mx < 170) rgb = rgb.map((v) => v * (170 / Math.max(mx, 1)));
+  return rgb.map((v) => Math.round(Math.min(255, v)));
+}
+
+// ---------- Fare etkileşimi ----------
+let hoverTimer = null;
+function setHover(on) {
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => {
+    if (S.hovered === on) return;
+    S.hovered = on;
+    if (on) updateExpanded();
+    else if (!S.pinned) showPage('home', true);
+    render();
+  }, on ? 140 : 420);
+}
+let pointerInside = false;
+function pointerCheck(e) {
+  const inside = [island, bubble].some((el) => {
+    if (el === bubble && !el.classList.contains('show')) return false;
+    const b = el.getBoundingClientRect();
+    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+  });
+  if (inside !== pointerInside) {
+    pointerInside = inside;
+    document.body.classList.toggle('hot', inside || S.pinned);
+    bridge.setInteractive(inside);
+    setHover(inside);
+  }
+}
+document.addEventListener('mousemove', pointerCheck);
+document.addEventListener('mouseleave', () => {
+  if (pointerInside) { pointerInside = false; document.body.classList.toggle('hot', S.pinned); bridge.setInteractive(false); setHover(false); }
+});
+island.addEventListener('click', (e) => {
+  if (current === 'notif') { dismissNotif(); e.stopPropagation(); }
+});
+bubble.addEventListener('click', () => { S.hovered = true; showPage('timer'); });
+
+// ---------- Sayfalar ----------
+const INPUT_PAGES = { calc: 'calc-in', notes: 'notes-in' };
+function showPage(name, silent = false) {
+  const prev = S.page;
+  S.page = name;
+  document.querySelectorAll('#v-expanded .page').forEach((p) => p.classList.toggle('on', p.id === 'p-' + name));
+  // Metin girilen sayfalarda pencereye odak ver ve ada kapanmasın
+  const needsFocus = !!INPUT_PAGES[name];
+  if (needsFocus) {
+    S.pinned = true;
+    bridge.tool('focus', true);
+    setTimeout(() => $(INPUT_PAGES[name]).focus(), 60);
+  } else if (INPUT_PAGES[prev]) {
+    S.pinned = false;
+    bridge.tool('focus', false);
+  }
+  if (name === 'calendar') { calCursor = startOfMonth(new Date()); calSel = startOfDay(new Date()); renderCalendar(); }
+  if (name === 'clipboard') renderClips();
+  if (name === 'timer') timerUI();
+  if (name === 'notes') loadNotes();
+  document.body.classList.toggle('hot', pointerInside || S.pinned);
+  if (!silent) render();
+}
+bridge.onBlur && bridge.onBlur(() => {
+  // Başka yere tıklandı: odağı bırak ve kapan
+  S.pinned = false;
+  S.hovered = pointerInside;
+  showPage('home', true);
+  document.body.classList.toggle('hot', pointerInside);
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    S.pinned = false;
+    bridge.tool('focus', false);
+    S.hovered = pointerInside;
+    showPage('home');
+  }
+});
+
+// ---------- Araç kutucukları ----------
+const TOOLS = {
+  timer: { label: 'Sayaç', icon: 'timer', title: 'Zamanlayıcı', run: () => showPage('timer') },
+  calendar: { label: 'Takvim', icon: 'calendar', title: 'Takvim', run: () => showPage('calendar') },
+  screenshot: { label: 'Ekran', icon: 'screenshot', title: 'Ekran görüntüsü (Windows Ekran Alıntısı)', run: () => { S.hovered = false; render(); bridge.tool('screenshot'); } },
+  color: { label: 'Renk', icon: 'color', title: 'Ekrandan renk seç', run: () => { S.hovered = false; render(); bridge.tool('color'); } },
+  clipboard: { label: 'Pano', icon: 'clipboard', title: 'Pano geçmişi', run: () => showPage('clipboard') },
+  awake: { label: 'Uyanık', icon: 'awake', title: 'Ekranı uyanık tut (aç/kapat)', run: () => bridge.tool('awake') },
+  calc: { label: 'Hesap', icon: 'calc', title: 'Hesap makinesi', run: () => showPage('calc') },
+  notes: { label: 'Not', icon: 'notes', title: 'Notlar', run: () => showPage('notes') },
+};
+function renderTools() {
+  const box = $('x-tools');
+  box.innerHTML = '';
+  const keys = [...S.cfg.tools, 'settings'];
+  box.style.setProperty('--cols', Math.max(5, keys.length));
+  for (const key of keys) {
+    const t = key === 'settings'
+      ? { label: 'Ayarlar', icon: 'gear', title: 'Ayarlar', run: () => bridge.openSettings() }
+      : TOOLS[key];
+    if (!t) continue;
+    const b = document.createElement('button');
+    b.className = 'tile';
+    b.dataset.tool = key;
+    b.title = t.title;
+    b.innerHTML = `<span class="t-ic">${ICON[t.icon]}</span><span class="t-lb">${t.label}</span>`;
+    b.onclick = t.run;
+    box.appendChild(b);
+  }
+  updateTiles();
+}
+function updateTiles() {
+  const tile = (k) => document.querySelector(`.tile[data-tool="${k}"]`);
+  const aw = tile('awake');
+  if (aw) aw.classList.toggle('on', !!S.cfg.awake);
+  const tm = tile('timer');
+  if (tm) {
+    tm.classList.toggle('busy', timerActive());
+    tm.querySelector('.t-lb').textContent = timerActive() ? fmtTimer(timerLeft()) : 'Sayaç';
+  }
+  const cal = tile('calendar');
+  if (cal) {
+    const has = eventsOn(startOfDay(new Date())).some((e) => e.end > Date.now());
+    let dot = cal.querySelector('.dot');
+    if (has && !dot) { dot = document.createElement('span'); dot.className = 'dot'; cal.appendChild(dot); }
+    if (!has && dot) dot.remove();
+  }
+}
+
+// ---------- Bildirimler ----------
+let notifTimer = null;
+function notify(n) {
+  S.queue.push(n);
+  if (!S.notif) nextNotif();
+}
+function nextNotif() {
+  clearTimeout(notifTimer);
+  S.notif = S.queue.shift() || null;
+  if (S.notif) {
+    const n = S.notif;
+    const icon = $('n-icon');
+    if (n.image) icon.innerHTML = `<img src="${n.image}" alt="">`;
+    else icon.innerHTML = ICON[n.icon] || ICON.bell;
+    icon.style.color = n.color || '';
+    icon.style.background = n.image ? '#000' : n.icon === 'color' && n.color ? n.color : '';
+    if (n.icon === 'color') icon.innerHTML = '';
+    $('n-title').textContent = n.title || '';
+    $('n-body').textContent = n.body || '';
+    notifTimer = setTimeout(nextNotif, n.duration || 4500);
+  }
+  render();
+}
+function dismissNotif() { nextNotif(); }
+
+// ---------- HUD (ses) ----------
+let hudTimer = null;
+function showVolumeHud() {
+  const lvl = Math.round((S.volume || 0) * 100);
+  $('hud-icon').innerHTML = S.muted || lvl === 0 ? ICON.mute : lvl < 50 ? ICON.volLow : ICON.vol;
+  $('hud-fill').style.width = (S.muted ? 0 : lvl) + '%';
+  $('hud-val').textContent = S.muted ? '—' : lvl;
+  if (S.hovered || S.pinned) return;
+  S.hud = { until: Date.now() + 1600 };
+  clearTimeout(hudTimer);
+  hudTimer = setTimeout(render, 1650);
+  render();
+}
+
+// ---------- Medya ----------
+function onMedia(m) {
+  const prev = S.media;
+  S.media = m;
+  S.receivedAt = Date.now();
+  if (m.active && m.status === 'Playing' && prev && prev.active && prev.title !== m.title && m.title) {
+    setTimeout(() => notify({ title: m.title, body: m.artist || prettyApp(m.app), icon: 'music', image: S.art, duration: 3000 }), 250);
+  }
+  updateMediaUI();
+  render();
+}
+function onArt(a) {
+  S.artKey = a.key;
+  S.art = a.data || null;
+  for (const img of [$('c-art'), $('x-art')]) {
+    if (S.art) { img.src = S.art; img.style.visibility = 'visible'; }
+    else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
+  }
+  const root = document.documentElement.style;
+  if (!S.art) { root.removeProperty('--accent'); return; }
+  const img = new Image();
+  img.onload = () => {
+    const rgb = vividColor(img, 24);
+    if (rgb) root.setProperty('--accent', `rgb(${rgb.join(',')})`);
+    else root.removeProperty('--accent');
+  };
+  img.src = S.art;
+}
+function updateMediaUI() {
+  const m = S.media;
+  const has = !!(m && m.active);
+  $('x-media').hidden = !has;
+  const playing = isPlaying();
+  $('c-bars').classList.toggle('paused', !playing);
+  $('x-bars').classList.toggle('paused', !playing);
+  if (!has) return;
+  $('x-app').textContent = prettyApp(m.app);
+  $('x-title').textContent = m.title || 'Bilinmeyen';
+  $('x-artist').textContent = m.artist || '';
+  $('b-play').innerHTML = playing ? ICON.pause : ICON.play;
+  $('b-next').disabled = !m.canNext;
+  $('b-prev').disabled = !m.canPrev;
+  $('x-art').style.visibility = S.art ? 'visible' : 'hidden';
+  updateProgress();
+}
+function updateProgress() {
+  const m = S.media;
+  const show = m && m.active && m.duration > 0;
+  document.querySelector('.m-progress').style.display = show ? '' : 'none';
+  if (!show) return;
+  const pos = mediaPosition();
+  $('x-pos').textContent = fmtClock(pos);
+  $('x-rem').textContent = '-' + fmtClock(m.duration - pos);
+  $('x-fill').style.width = (100 * pos) / m.duration + '%';
+}
+$('b-prev').innerHTML = ICON.prev;
+$('b-next').innerHTML = ICON.next;
+$('b-play').innerHTML = ICON.play;
+$('b-prev').onclick = () => bridge.media('prev');
+$('b-next').onclick = () => bridge.media('next');
+$('b-play').onclick = () => {
+  bridge.media('toggle');
+  if (S.media) { S.media.status = isPlaying() ? 'Paused' : 'Playing'; S.media.updatedAt = 0; S.receivedAt = Date.now(); updateMediaUI(); }
+};
+
+// ---------- Zamanlayıcı ----------
+const T = S.timer;
+function timerStart(min) {
+  T.total = min * 60000; T.endAt = Date.now() + T.total; T.remaining = T.total; T.running = true;
+  timerUI(); render();
+}
+function timerToggle() {
+  if (T.running) { T.remaining = Math.max(0, T.endAt - Date.now()); T.running = false; }
+  else { T.endAt = Date.now() + T.remaining; T.running = true; }
+  timerUI();
+}
+function timerAdd() {
+  T.total += 60000;
+  if (T.running) T.endAt += 60000; else T.remaining += 60000;
+  timerUI();
+}
+function timerReset() {
+  T.total = 0; T.remaining = 0; T.running = false;
+  timerUI(); render();
+}
+function timerDone() {
+  timerReset();
+  chime();
+  island.classList.remove('pulse'); void island.offsetWidth; island.classList.add('pulse');
+  notify({ title: 'Süre doldu', body: 'Zamanlayıcı tamamlandı.', icon: 'timer', color: '#ff9f0a', duration: 6000 });
+}
+function timerUI() {
+  const active = timerActive();
+  const left = timerLeft();
+  const txt = active ? fmtTimer(left) : '00:00';
+  $('xt-time').textContent = txt;
+  $('ct-time').textContent = txt;
+  $('p-timer').classList.toggle('active', active);
+  $('xt-presets').style.display = active ? 'none' : '';
+  $('xt-ctrl').style.display = active ? '' : 'none';
+  $('t-pause').innerHTML = T.running ? ICON.pause : ICON.play;
+  $('ring').style.strokeDashoffset = active ? (81.68 * (1 - left / T.total)).toFixed(2) : 0;
+  updateTiles();
+}
+document.querySelectorAll('#xt-presets .chip').forEach((b) => (b.onclick = () => timerStart(+b.dataset.min)));
+$('t-pause').onclick = timerToggle;
+$('t-add').onclick = timerAdd;
+$('t-reset').innerHTML = ICON.reset;
+$('t-reset').onclick = timerReset;
+
+let audioCtx = null;
+function chime() {
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    const t0 = audioCtx.currentTime;
+    [0, 0.18, 0.36, 0.9, 1.08, 1.26].forEach((dt, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = i % 3 === 2 ? 1318.5 : 1046.5;
+      g.gain.setValueAtTime(0, t0 + dt);
+      g.gain.linearRampToValueAtTime(0.18, t0 + dt + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + dt); o.stop(t0 + dt + 0.3);
+    });
+  } catch { /* ses yoksa sessiz geç */ }
+}
+
+// ---------- Ses / ağ / pil ----------
+function onVolume(v) {
+  const first = S.volume === null;
+  const changed = !first && (Math.abs(v.level - S.volume) > 0.004 || v.muted !== S.muted);
+  S.volume = v.level; S.muted = v.muted;
+  if (!S.draggingVol) $('s-vol').value = Math.round(v.level * 100);
+  $('s-mute').innerHTML = v.muted || v.level === 0 ? ICON.mute : v.level < 0.5 ? ICON.volLow : ICON.vol;
+  if (changed && !S.draggingVol) showVolumeHud();
+}
+const vol = $('s-vol');
+vol.addEventListener('pointerdown', () => (S.draggingVol = true));
+vol.addEventListener('pointerup', () => setTimeout(() => (S.draggingVol = false), 400));
+vol.addEventListener('input', () => bridge.setVolume(vol.value / 100));
+$('s-mute').onclick = () => bridge.toggleMute();
+
+function updateNet() {
+  const n = $('s-net');
+  n.innerHTML = S.online ? ICON.wifi : ICON.wifiOff;
+  n.classList.toggle('off', !S.online);
+  n.title = S.online ? 'Çevrimiçi' : 'Çevrimdışı';
+}
+window.addEventListener('online', () => { S.online = true; updateNet(); notify({ title: 'Bağlandı', body: 'İnternet bağlantısı geri geldi.', icon: 'wifi', color: '#30d158', duration: 3000 }); });
+window.addEventListener('offline', () => { S.online = false; updateNet(); notify({ title: 'Bağlantı yok', body: 'İnternet bağlantısı kesildi.', icon: 'wifiOff', color: '#ff453a', duration: 4000 }); });
+
+function updateBattery() {
+  const b = S.battery;
+  // Masaüstü PC'lerde pil yoktur (her zaman %100 + şarjda); o durumda gizle
+  const noBattery = !b || (b.level === 1 && b.charging && b.chargingTime === 0 && b.dischargingTime === Infinity && !S.sawBatteryChange);
+  if (noBattery) { $('idle-batt').innerHTML = ''; $('s-batt').innerHTML = ''; return; }
+  const pct = Math.round(b.level * 100);
+  $('idle-batt').innerHTML = (b.charging ? `<span style="color:#30d158;width:9px;display:inline-flex">${ICON.bolt}</span>` : '') + battSvg(b.level, b.charging);
+  $('idle-batt').title = pct + '%';
+  $('s-batt').innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:20px;display:inline-flex">${battSvg(b.level, b.charging)}</span>${pct}%</span>`;
+  render();
+}
+if (navigator.getBattery) {
+  navigator.getBattery().then((b) => {
+    S.battery = b;
+    let warned = false;
+    updateBattery();
+    b.addEventListener('chargingchange', () => {
+      S.sawBatteryChange = true;
+      updateBattery();
+      const pct = Math.round(b.level * 100);
+      notify(b.charging
+        ? { title: 'Şarj ediliyor', body: `Pil %${pct}`, icon: 'bolt', color: '#30d158', duration: 3000 }
+        : { title: 'Şarj kesildi', body: `Pil %${pct}`, icon: 'bolt', color: '#8e8e93', duration: 3000 });
+    });
+    b.addEventListener('levelchange', () => {
+      S.sawBatteryChange = true;
+      updateBattery();
+      if (!b.charging && b.level <= 0.2 && !warned) {
+        warned = true;
+        notify({ title: 'Pil zayıf', body: `Kalan %${Math.round(b.level * 100)}. Şarj cihazını takın.`, icon: 'bolt', color: '#ff453a', duration: 6000 });
+      }
+      if (b.level > 0.25) warned = false;
+    });
+  });
+}
+
+// ---------- Sistem bilgisi ----------
+function onStats(s) {
+  S.stats = s;
+  if (!S.visible) return;
+  const ramPct = s.memTotal ? (100 * s.memUsed) / s.memTotal : 0;
+  const level = (el, v) => { el.style.width = v.toFixed(0) + '%'; el.classList.toggle('hi', v >= 70 && v < 90); el.classList.toggle('crit', v >= 90); };
+  if (s.cpu != null) { $('st-cpu').textContent = `%${Math.round(s.cpu)}`; level($('st-cpu-bar'), s.cpu); }
+  $('st-ram').textContent = `${fmtGB(s.memUsed)}/${fmtGB(s.memTotal)} GB`;
+  level($('st-ram-bar'), ramPct);
+  $('st-down').textContent = '↓ ' + fmtBytes(s.rx);
+  $('st-up').textContent = '↑ ' + fmtBytes(s.tx);
+  $('st-cpu-bar').parentElement.parentElement.title = 'İşlemci kullanımı';
+  // Boştaki adada kısa özet
+  const mini = $('idle-stats');
+  const txt = S.cfg.showStats && s.cpu != null ? `CPU <b>%${Math.round(s.cpu)}</b> RAM <b>%${Math.round(ramPct)}</b>` : '';
+  if (mini.innerHTML !== txt) { mini.innerHTML = txt; if (current === 'idle') render(); }
+}
+
+// ---------- Saat ----------
+const DAYS = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+const DAYS_FULL = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const MONTHS_FULL = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function updateClock() {
+  checkReminders(); // gizliyken de hatırlatmalar çalışsın
+  if (!S.visible) return;
+  const d = new Date();
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const txt = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}  ${time}`;
+  document.querySelectorAll('[data-clock]').forEach((el) => (el.textContent = txt));
+  $('s-date').textContent = `${d.getDate()} ${MONTHS[d.getMonth()]} ${DAYS[d.getDay()]}`;
+  if (d.getSeconds() === 0) updateTiles();
+}
+
+// ---------- Hava durumu ----------
+function wxIcon(code, isDay) {
+  if (code === 0) return isDay ? '☀️' : '🌙';
+  if (code <= 2) return isDay ? '⛅' : '☁️';
+  if (code === 3) return '☁️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '❄️';
+  if (code >= 95) return '⛈️';
+  return '🌡️';
+}
+const WX_TEXT = { 0: 'Açık', 1: 'Az bulutlu', 2: 'Parçalı bulutlu', 3: 'Kapalı', 45: 'Sisli', 48: 'Kırağılı sis', 51: 'Hafif çisenti', 53: 'Çisenti', 55: 'Yoğun çisenti', 56: 'Dondurucu çisenti', 57: 'Dondurucu çisenti', 61: 'Hafif yağmur', 63: 'Yağmur', 65: 'Şiddetli yağmur', 66: 'Dondurucu yağmur', 67: 'Dondurucu yağmur', 71: 'Hafif kar', 73: 'Kar', 75: 'Yoğun kar', 77: 'Kar taneleri', 80: 'Sağanak', 81: 'Sağanak', 82: 'Şiddetli sağanak', 85: 'Kar sağanağı', 86: 'Kar sağanağı', 95: 'Gök gürültülü', 96: 'Dolu', 99: 'Dolu' };
+function onWeather(w) {
+  S.weather = w;
+  const short = w ? `<span class="wx-ic">${wxIcon(w.code, w.isDay)}</span>${Math.round(w.temp)}°` : '';
+  document.querySelectorAll('[data-wx]').forEach((el) => {
+    el.innerHTML = short;
+    el.title = w ? `${w.city}: ${WX_TEXT[w.code] || ''}` : '';
+  });
+  $('s-wx').innerHTML = w
+    ? `${wxIcon(w.code, w.isDay)} ${Math.round(w.temp)}° ${WX_TEXT[w.code] || ''}` + (w.max != null ? ` · <span class="muted">${Math.round(w.max)}°/${Math.round(w.min)}°</span>` : '')
+    : '';
+  $('s-wx').title = w ? `${w.city} · hissedilen ${Math.round(w.feels)}°` : '';
+  render();
+}
+
+// ---------- Takvim (ay görünümü) ----------
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const startOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const hm = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+}
+function eventsOn(day) {
+  const a = +day, b = +addDays(day, 1);
+  return ((S.calendar && S.calendar.events) || []).filter((e) => e.start < b && (e.end > a || (e.end === e.start && e.start >= a)));
+}
+let calCursor = startOfMonth(new Date());
+let calSel = startOfDay(new Date());
+function renderCalendar() {
+  $('cal-month').textContent = `${MONTHS_FULL[calCursor.getMonth()]} ${calCursor.getFullYear()}`;
+  const grid = $('cal-grid');
+  grid.innerHTML = '';
+  ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'wd' + (i >= 5 ? ' wk' : '');
+    el.textContent = w;
+    grid.appendChild(el);
+  });
+  const first = calCursor;
+  const lead = (first.getDay() + 6) % 7; // Pazartesi ilk gün
+  const start = addDays(first, -lead);
+  const today = startOfDay(new Date());
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i);
+    if (i >= 35 && d.getMonth() !== first.getMonth()) break; // 6. satır gereksizse çizme
+    const cell = document.createElement('button');
+    cell.className = 'day' + (d.getMonth() !== first.getMonth() ? ' out' : '') + (sameDay(d, today) ? ' today' : '') + (sameDay(d, calSel) ? ' sel' : '');
+    cell.innerHTML = `<span class="n">${d.getDate()}</span>`;
+    if (eventsOn(d).length) cell.insertAdjacentHTML('beforeend', '<span class="ev-dot"></span>');
+    cell.onclick = () => { calSel = d; if (d.getMonth() !== calCursor.getMonth()) calCursor = startOfMonth(d); renderCalendar(); };
+    grid.appendChild(cell);
+  }
+  renderDay();
+  if (S.page === 'calendar') render();
+}
+function renderDay() {
+  const d = calSel;
+  const today = startOfDay(new Date());
+  const diff = Math.round((d - today) / 86400000);
+  const rel = diff === 0 ? 'Bugün' : diff === 1 ? 'Yarın' : diff === -1 ? 'Dün' : DAYS_FULL[d.getDay()];
+  $('cal-dow').textContent = DAYS_FULL[d.getDay()];
+  $('cal-day').textContent = `${d.getDate()} ${MONTHS_FULL[d.getMonth()]}`;
+  $('cal-sub').textContent = `${rel} · ${isoWeek(d)}. hafta`;
+  const box = $('cal-events');
+  box.innerHTML = '';
+  const cal = S.calendar;
+  if (!cal || !cal.configured) {
+    box.innerHTML = '<div class="cal-empty">Takvim bağlı değil.<br><button class="link small" id="cal-link">Ayarlar\'dan bağla</button></div>';
+    $('cal-link').onclick = () => bridge.openSettings();
+    return;
+  }
+  const evs = eventsOn(d);
+  if (!evs.length) {
+    box.innerHTML = '<div class="cal-empty">Planlanmış bir şey yok</div>';
+    return;
+  }
+  const now = Date.now();
+  for (const e of evs) {
+    const live = !e.allDay && e.start <= now && e.end > now;
+    const el = document.createElement('div');
+    el.className = 'cev' + (live ? ' now' : '');
+    el.innerHTML = '<div class="cev-bar"></div><div class="cev-main"><div class="cev-title"></div><div class="cev-time"></div><div class="cev-notes"></div></div>';
+    el.querySelector('.cev-title').textContent = e.title;
+    el.querySelector('.cev-time').textContent = (e.allDay ? 'Tüm gün' : `${hm(e.start)} – ${hm(e.end)}`) + (e.location ? ` · ${e.location}` : '');
+    const notes = el.querySelector('.cev-notes');
+    if (e.notes) notes.textContent = e.notes; else notes.remove();
+    box.appendChild(el);
+  }
+}
+$('cal-prev').onclick = () => { calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCalendar(); };
+$('cal-next').onclick = () => { calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1); renderCalendar(); };
+function onCalendar(c) {
+  S.calendar = c;
+  if (S.page === 'calendar') renderCalendar();
+  updateTiles();
+}
+function relTime(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'şimdi';
+  if (m < 60) return `${m} dk sonra`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r && h < 5 ? `${h} sa ${r} dk sonra` : `${h} sa sonra`;
+}
+function checkReminders() {
+  const now = Date.now();
+  for (const e of (S.calendar && S.calendar.events) || []) {
+    if (e.allDay || e.end < now) continue;
+    const lead = S.cfg.reminderMin * 60000;
+    if (lead > 0 && e.start - now <= lead && e.start - now > 60000 && !S.fired.has(e.id + '|pre')) {
+      S.fired.add(e.id + '|pre');
+      notify({ title: e.title, body: `${relTime(e.start - now)} · ${hm(e.start)}${e.location ? ' · ' + e.location : ''}`, icon: 'calendar', color: '#ff453a', duration: 7000 });
+    }
+    if (e.start <= now && now - e.start < 60000 && !S.fired.has(e.id + '|start')) {
+      S.fired.add(e.id + '|start');
+      chime();
+      notify({ title: e.title, body: `Şimdi başlıyor${e.location ? ' · ' + e.location : ''}`, icon: 'calendar', color: '#ff453a', duration: 8000 });
+    }
+  }
+}
+
+// ---------- Pano geçmişi ----------
+function renderClips() {
+  const box = $('clip-list');
+  box.innerHTML = '';
+  if (!S.clips.length) {
+    box.innerHTML = '<div class="cal-empty">Henüz bir şey kopyalanmadı. Kopyaladığınız metinler burada görünür (yalnızca bu oturumda, bellekte).</div>';
+  }
+  for (const t of S.clips.slice(0, 20)) {
+    const b = document.createElement('button');
+    b.className = 'clip';
+    b.textContent = t;
+    b.title = 'Tıkla: tekrar kopyala';
+    b.onclick = () => { bridge.tool('clip-copy', t); b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 700); };
+    box.appendChild(b);
+  }
+  if (S.page === 'clipboard') render();
+}
+$('clip-clear').onclick = () => bridge.tool('clip-clear');
+
+// ---------- Hesap makinesi (güvenli ayrıştırıcı, eval yok) ----------
+function calcEval(src) {
+  const s = src.replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+  let i = 0;
+  const FN = { sqrt: Math.sqrt, karekok: Math.sqrt, sin: (x) => Math.sin(x * Math.PI / 180), cos: (x) => Math.cos(x * Math.PI / 180), tan: (x) => Math.tan(x * Math.PI / 180), log: Math.log10, ln: Math.log, abs: Math.abs, round: Math.round };
+  const CONST = { pi: Math.PI, e: Math.E };
+  const peek = () => s[i];
+  const fail = () => { throw new Error('Geçersiz ifade'); };
+  function expr() {
+    let v = term();
+    while (peek() === '+' || peek() === '-') { const op = s[i++]; const r = term(); v = op === '+' ? v + r : v - r; }
+    return v;
+  }
+  function term() {
+    let v = power();
+    while (peek() === '*' || peek() === '/') { const op = s[i++]; const r = power(); v = op === '*' ? v * r : v / r; }
+    return v;
+  }
+  function power() {
+    const b = unary();
+    if (peek() === '^') { i++; return Math.pow(b, power()); }
+    return b;
+  }
+  function unary() {
+    if (peek() === '-') { i++; return -unary(); }
+    if (peek() === '+') { i++; return unary(); }
+    let v = primary();
+    while (peek() === '%') { i++; v /= 100; }
+    return v;
+  }
+  function primary() {
+    if (peek() === '(') { i++; const v = expr(); if (s[i++] !== ')') fail(); return v; }
+    const num = /^\d*\.?\d+(e[+-]?\d+)?/i.exec(s.slice(i));
+    if (num) { i += num[0].length; return parseFloat(num[0]); }
+    const id = /^[a-zçğıöşü]+/i.exec(s.slice(i));
+    if (id) {
+      const name = id[0].toLowerCase();
+      i += id[0].length;
+      if (FN[name]) { if (s[i++] !== '(') fail(); const v = expr(); if (s[i++] !== ')') fail(); return FN[name](v); }
+      if (name in CONST) return CONST[name];
+    }
+    return fail();
+  }
+  if (!s) return null;
+  const v = expr();
+  if (i !== s.length || !isFinite(v)) fail();
+  return v;
+}
+const fmtNum = (v) => {
+  const r = Math.round(v * 1e10) / 1e10;
+  return r.toLocaleString('tr-TR', { maximumFractionDigits: 10 });
+};
+const calcHist = [];
+$('calc-in').addEventListener('input', () => {
+  const out = $('calc-out');
+  try {
+    const v = calcEval($('calc-in').value);
+    out.textContent = v == null ? '' : '= ' + fmtNum(v);
+    out.classList.remove('err');
+  } catch {
+    out.textContent = $('calc-in').value ? '…' : '';
+    out.classList.add('err');
+  }
+});
+$('calc-in').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  try {
+    const v = calcEval($('calc-in').value);
+    if (v == null) return;
+    const res = String(Math.round(v * 1e10) / 1e10).replace('.', ',');
+    bridge.tool('copy', res);
+    calcHist.unshift(`${$('calc-in').value} = ${fmtNum(v)}`);
+    calcHist.length = Math.min(calcHist.length, 4);
+    $('calc-hist').innerHTML = calcHist.map((h) => `<div></div>`).join('');
+    [...$('calc-hist').children].forEach((el, k) => (el.textContent = calcHist[k]));
+    $('calc-out').textContent = '✓ Kopyalandı: ' + fmtNum(v);
+    $('calc-in').select();
+    render();
+  } catch { /* geçersiz */ }
+});
+
+// ---------- Notlar ----------
+let notesTimer = null;
+async function loadNotes() {
+  const t = (await bridge.toolGet('notes')) || '';
+  if (document.activeElement !== $('notes-in')) $('notes-in').value = t;
+  $('notes-state').textContent = '';
+}
+$('notes-in').addEventListener('input', () => {
+  $('notes-state').textContent = 'Kaydediliyor…';
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(() => {
+    bridge.tool('notes-save', $('notes-in').value);
+    $('notes-state').textContent = 'Kaydedildi';
+  }, 500);
+});
+
+function updateExpanded() {
+  updateMediaUI();
+  timerUI();
+  updateClock();
+  updateTiles();
+  if (S.stats) onStats(S.stats);
+}
+
+// ---------- Döngü ----------
+setInterval(() => {
+  if (T.running) {
+    if (T.endAt - Date.now() <= 0) timerDone();
+    else if (S.visible) timerUI();
+  }
+  if ((S.hovered || S.pinned) && S.visible && S.page === 'home') updateProgress();
+}, 250);
+(function tickClock() {
+  updateClock();
+  setTimeout(tickClock, 1000 - (Date.now() % 1000) + 5);
+})();
+
+// ---------- Bağlantılar ----------
+bridge.onSys((m) => {
+  if (m.type === 'media') onMedia(m);
+  else if (m.type === 'art') { onArt(m); updateMediaUI(); }
+  else if (m.type === 'volume') onVolume(m);
+});
+bridge.onNotify(notify);
+bridge.onTimer((min) => timerStart(min));
+bridge.onWeather(onWeather);
+bridge.onCalendar(onCalendar);
+bridge.onConfig((c) => {
+  const toolsChanged = JSON.stringify(c.tools) !== JSON.stringify(S.cfg.tools);
+  S.cfg = { ...S.cfg, ...c };
+  if (toolsChanged) renderTools(); else updateTiles();
+  $('x-stats').hidden = false;
+  if (S.stats) onStats(S.stats);
+  applyLook();
+});
+bridge.onStats(onStats);
+bridge.onWallpaper(onWallpaper);
+bridge.onGeometry(onGeometry);
+bridge.onClipboard((list) => { S.clips = list || []; if (S.page === 'clipboard') renderClips(); });
+bridge.onVisible((v) => {
+  S.visible = v;
+  document.body.classList.toggle('offscreen', !v);
+  if (v) { updateClock(); timerUI(); updateMediaUI(); if (S.stats) onStats(S.stats); render(); }
+});
+bridge.onAppear(() => {
+  document.body.classList.remove('appear'); void document.body.offsetWidth; document.body.classList.add('appear');
+  followGlass();
+});
+bridge.toolGet('clipboard').then((l) => { S.clips = l || []; });
+
+renderTools();
+showPage('home', true);
+updateNet();
+updateMediaUI();
+timerUI();
+applyLook();
+
+// ---------- Demo köprüsü: dosyayı tarayıcıda açınca sahte veriyle çalışır ----------
+function makeDemoBridge() {
+  const h = {};
+  const on = (k) => (f) => (h[k] = h[k] || []).push(f);
+  const emit = (k, v) => (h[k] || []).forEach((f) => f(v));
+  let media = { type: 'media', active: true, app: 'Spotify.exe', title: 'Gece Yolculuğu', artist: 'Demo Sanatçı', status: 'Playing', canNext: true, canPrev: true, position: 42, duration: 214, updatedAt: Date.now() };
+  let level = 0.45, muted = false, awake = false, notes = 'Alışveriş: süt, ekmek\nPazartesi sunum';
+  const clips = ['https://example.com/belge', 'Toplantı notları — 3. madde', '#0A84FF'];
+  setTimeout(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 64, 64);
+    g.addColorStop(0, '#ff5e9c'); g.addColorStop(1, '#5b3cff'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    emit('sys', { type: 'art', key: 'demo', data: c.toDataURL() });
+    emit('sys', media);
+    emit('sys', { type: 'volume', level, muted });
+    emit('weather', { temp: 12.4, feels: 10.1, code: 2, isDay: true, max: 15, min: 7, city: 'İstanbul' });
+    const now = new Date();
+    const at = (dd, hh, mm) => +new Date(now.getFullYear(), now.getMonth(), now.getDate() + dd, hh, mm);
+    emit('calendar', { configured: true, events: [
+      { id: 'a', title: 'Ekip toplantısı', location: 'Meet', notes: 'Sprint planlaması ve demo hazırlığı', start: at(0, now.getHours() + 1, 0), end: at(0, now.getHours() + 2, 0), allDay: false },
+      { id: 'b', title: 'Spor salonu', location: '', notes: '', start: at(2, 19, 0), end: at(2, 20, 30), allDay: false },
+      { id: 'c', title: 'Annemin doğum günü', location: '', notes: 'Pasta siparişi ver', start: at(5, 0, 0), end: at(6, 0, 0), allDay: true },
+    ] });
+    // Demo duvar kâğıdı
+    const w = document.createElement('canvas'); w.width = 480; w.height = 270;
+    const wx = w.getContext('2d'); const wg = wx.createLinearGradient(0, 0, 480, 270);
+    wg.addColorStop(0, '#1d3b72'); wg.addColorStop(0.5, '#7a3fa0'); wg.addColorStop(1, '#e0703a');
+    wx.fillStyle = wg; wx.fillRect(0, 0, 480, 270);
+    emit('geometry', { dx: 960 - innerWidth / 2, dy: 0, dw: 1920, dh: 1080 });
+    emit('wallpaper', w.toDataURL());
+    let cpu = 12;
+    setInterval(() => {
+      cpu = Math.max(2, Math.min(98, cpu + (Math.random() - 0.5) * 12));
+      emit('stats', { cpu, memUsed: 9.3e9, memTotal: 17.1e9, rx: 120000 + Math.random() * 900000, tx: 20000 + Math.random() * 60000 });
+    }, 2000);
+  }, 300);
+  document.body.style.background = 'linear-gradient(120deg, #1d3b72, #7a3fa0 50%, #e0703a)';
+  return {
+    onSys: on('sys'), onNotify: on('notify'), onTimer: on('timer'), onWeather: on('weather'), onCalendar: on('calendar'),
+    onConfig: on('config'), onAppear: on('appear'), onVisible: on('visible'), onStats: on('stats'), onWallpaper: on('wallpaper'),
+    onGeometry: on('geometry'), onClipboard: on('clipboard'), onBlur: on('blur'),
+    openSettings: () => {},
+    media: (cmd) => {
+      if (cmd === 'toggle') media = { ...media, status: media.status === 'Playing' ? 'Paused' : 'Playing', position: mediaPosition(), updatedAt: Date.now() };
+      else media = { ...media, title: cmd === 'next' ? 'Sonraki Parça' : 'Önceki Parça', position: 0, updatedAt: Date.now() };
+      emit('sys', media);
+    },
+    setVolume: (v) => { level = v; emit('sys', { type: 'volume', level, muted }); },
+    toggleMute: () => { muted = !muted; emit('sys', { type: 'volume', level, muted }); },
+    setInteractive: () => {},
+    tool: (name, arg) => {
+      if (name === 'awake') { awake = !awake; emit('config', { awake }); }
+      if (name === 'notes-save') notes = arg;
+      if (name === 'clip-clear') { clips.length = 0; emit('clipboard', clips); }
+    },
+    toolGet: async (name) => (name === 'notes' ? notes : name === 'clipboard' ? clips : null),
+    _emit: emit,
+  };
+}

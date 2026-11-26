@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
+  <title>Dinamik Ada</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="island">
+    <div class="glass"></div>
+
+    <!-- Boşta: hava durumu + tarih/saat + sistem -->
+    <div class="view row" id="v-idle">
+      <span class="wx" data-wx></span>
+      <span class="clock num" data-clock>--:--:--</span>
+      <span class="mini-stats num" id="idle-stats"></span>
+      <span id="idle-batt" class="batt-mini"></span>
+    </div>
+
+    <!-- Kompakt medya: kapak + hava | tarih/saat | dalga -->
+    <div class="view row" id="v-compact">
+      <div class="c-left">
+        <img id="c-art" class="art-sm" alt="">
+        <span class="wx" data-wx></span>
+      </div>
+      <span class="clock num" data-clock>--:--:--</span>
+      <div class="bars" id="c-bars"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+
+    <!-- Kompakt zamanlayıcı -->
+    <div class="view row" id="v-ctimer">
+      <span class="ic timer-ic" data-icon="timer"></span>
+      <span id="ct-time" class="num timer-col">00:00</span>
+    </div>
+
+    <!-- Ses HUD -->
+    <div class="view row" id="v-hud">
+      <span class="ic" id="hud-icon"></span>
+      <div class="hud-bar"><div id="hud-fill"></div></div>
+      <span id="hud-val" class="num">0</span>
+    </div>
+
+    <!-- Bildirim -->
+    <div class="view" id="v-notif">
+      <div class="notif-icon" id="n-icon"></div>
+      <div class="notif-text">
+        <div id="n-title"></div>
+        <div id="n-body"></div>
+      </div>
+    </div>
+
+    <!-- Genişletilmiş: sayfalar -->
+    <div class="view" id="v-expanded">
+
+      <!-- Ana sayfa -->
+      <div class="page" id="p-home" data-w="440">
+        <section id="x-media">
+          <div class="m-top">
+            <img id="x-art" class="art-lg" alt="">
+            <div class="m-info">
+              <div id="x-app" class="muted small"></div>
+              <div id="x-title" class="ellipsis"></div>
+              <div id="x-artist" class="muted ellipsis"></div>
+            </div>
+            <div class="bars big" id="x-bars"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="m-progress">
+            <span id="x-pos" class="num small muted">0:00</span>
+            <div class="track"><div id="x-fill"></div></div>
+            <span id="x-rem" class="num small muted">-0:00</span>
+          </div>
+          <div class="m-ctrl">
+            <button id="b-prev" class="btn" title="Önceki"></button>
+            <button id="b-play" class="btn big" title="Oynat / Duraklat"></button>
+            <button id="b-next" class="btn" title="Sonraki"></button>
+          </div>
+        </section>
+
+        <section id="x-tools"></section>
+
+        <section id="x-status">
+          <span id="s-wx" class="small wx-full"></span>
+          <span id="s-date" class="small"></span>
+          <span class="spacer"></span>
+          <button id="s-mute" class="ic btn-ghost" title="Sesi kapat / aç"></button>
+          <input id="s-vol" type="range" min="0" max="100" value="50">
+          <span id="s-net" class="ic"></span>
+          <span id="s-batt" class="small num"></span>
+        </section>
+
+        <section id="x-stats">
+          <div class="stat"><span class="stat-k">CPU</span><div class="meter"><i id="st-cpu-bar"></i></div><span class="stat-v num" id="st-cpu">–</span></div>
+          <div class="stat"><span class="stat-k">RAM</span><div class="meter"><i id="st-ram-bar"></i></div><span class="stat-v num" id="st-ram">–</span></div>
+          <div class="stat net num"><span id="st-down">↓ –</span><span id="st-up">↑ –</span></div>
+        </section>
+      </div>
+
+      <!-- Zamanlayıcı -->
+      <div class="page" id="p-timer" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Zamanlayıcı</span><span class="spacer"></span></div>
+        <div class="t-big num" id="xt-time">00:00</div>
+        <div id="xt-presets" class="chips center">
+          <button class="chip" data-min="1">1 dk</button>
+          <button class="chip" data-min="5">5 dk</button>
+          <button class="chip" data-min="10">10 dk</button>
+          <button class="chip" data-min="15">15 dk</button>
+          <button class="chip" data-min="25">25 dk</button>
+          <button class="chip" data-min="45">45 dk</button>
+        </div>
+        <div id="xt-ctrl" class="chips center">
+          <button class="chip" id="t-add">+1 dk</button>
+          <button class="chip round" id="t-pause" title="Duraklat / Devam"></button>
+          <button class="chip round danger" id="t-reset" title="Sıfırla"></button>
+        </div>
+      </div>
+
+      <!-- Takvim: ay görünümü + gün ayrıntısı -->
+      <div class="page" id="p-calendar" data-w="560">
+        <div class="cal-wrap">
+          <div class="cal-left">
+            <div class="cal-top">
+              <button class="back" data-back></button>
+              <span id="cal-month"></span>
+              <span class="spacer"></span>
+              <button class="nav" id="cal-prev" title="Önceki ay">‹</button>
+              <button class="nav" id="cal-next" title="Sonraki ay">›</button>
+            </div>
+            <div class="cal-grid" id="cal-grid"></div>
+          </div>
+          <div class="cal-right">
+            <div class="cal-dow" id="cal-dow"></div>
+            <div class="cal-day" id="cal-day"></div>
+            <div class="cal-sub" id="cal-sub"></div>
+            <div class="cal-events" id="cal-events"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pano geçmişi -->
+      <div class="page" id="p-clipboard" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Pano geçmişi</span><span class="spacer"></span><button class="link small" id="clip-clear">Temizle</button></div>
+        <div class="clip-list" id="clip-list"></div>
+      </div>
+
+      <!-- Hesap makinesi -->
+      <div class="page" id="p-calc" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Hesap makinesi</span><span class="spacer"></span><span class="muted small">Enter: sonucu kopyala</span></div>
+        <input id="calc-in" class="text-in num" placeholder="ör. (12,5 + 7) * 3 ^ 2   ·   sqrt(2)   ·   20%" spellcheck="false" autocomplete="off">
+        <div class="calc-out num" id="calc-out"></div>
+        <div class="calc-hist num" id="calc-hist"></div>
+      </div>
+
+      <!-- Notlar -->
+      <div class="page" id="p-notes" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Notlar</span><span class="spacer"></span><span class="muted small" id="notes-state"></span></div>
+        <textarea id="notes-in" class="text-in" spellcheck="false" placeholder="Bir şeyler yazın… otomatik kaydedilir."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ayrık kabarcık (medya + zamanlayıcı aynı anda) -->
+  <div id="bubble">
+    <div class="glass"></div>
+    <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="13" class="ring-bg"/><circle cx="18" cy="18" r="13" class="ring" id="ring"/></svg>
+  </div>
+
+  <script src="island.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{
+  "name": "dinamik-ada",
+  "version": "0.2.0",
+  "description": "Windows için Dynamic Island tarzı masaüstü uygulaması",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "node-ical": "^0.27.6"
+  },
+  "productName": "Dinamik Ada",
+  "author": "Adromijar",
+  "build": {
+    "appId": "com.dinamikada.app",
+    "productName": "Dinamik Ada",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "helper/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "helper/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Dinamik Ada",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Adromijar/dinamik-ada.git"
+  },
+  "homepage": "https://github.com/Adromijar/dinamik-ada"
+}

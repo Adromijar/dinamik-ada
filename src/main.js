@@ -1,0 +1,777 @@
+// Dinamik Ada — Electron ana süreci
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, clipboard, powerSaveBlocker, desktopCapturer } = require('electron');
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const http = require('http');
+const readline = require('readline');
+const ical = require('node-ical');
+
+const WIN_W = 600;
+const WIN_H = 540;
+const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'];
+const API_PORT = 47800;
+
+let win = null;
+let settingsWin = null;
+let tray = null;
+let helper = null;
+let helperRestarts = 0;
+let quitting = false;
+
+// Geliştirme ve kurulu sürüm aynı ayar klasörünü kullansın (%APPDATA%\dinamik-ada)
+app.setPath('userData', path.join(app.getPath('appData'), 'dinamik-ada'));
+app.setAppUserModelId('com.dinamikada.app');
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+// ---------- Ayarlar ----------
+const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'settings.json');
+const DEFAULTS = {
+  city: '',            // kullanıcının yazdığı şehir
+  cityLabel: '',       // bulunan konumun adı
+  lat: null,
+  lon: null,
+  icsUrls: [],         // iCal (.ics) takvim adresleri
+  reminderMin: 10,     // etkinlikten kaç dk önce hatırlat
+  hideOn: 'maximized', // 'maximized' = büyütülmüş veya tam ekran pencere; 'fullscreen' = sadece tam ekran
+  appearance: 'glass', // 'glass' = bulanık duvar kâğıdı; 'solid' = düz siyah
+  idleAlpha: 45,       // fare uzaktayken koyuluk (%)
+  hoverAlpha: 70,      // fare üzerindeyken koyuluk (%)
+  accent: 'auto',      // 'auto' = duvar kâğıdından; ya da '#rrggbb'
+  showStats: true,     // boştaki adada CPU / RAM göster
+  tools: ALL_TOOLS.slice(),
+};
+function configPayload() {
+  return {
+    reminderMin: settings.reminderMin,
+    appearance: settings.appearance,
+    idleAlpha: settings.idleAlpha,
+    hoverAlpha: settings.hoverAlpha,
+    accent: settings.accent,
+    showStats: settings.showStats,
+    tools: settings.tools,
+    awake: !!awakeId,
+  };
+}
+let settings = { ...DEFAULTS };
+function loadSettings() {
+  try {
+    settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')) };
+  } catch {
+    settings = { ...DEFAULTS };
+  }
+}
+function saveSettings() {
+  fs.mkdirSync(path.dirname(SETTINGS_FILE()), { recursive: true });
+  fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(settings, null, 2));
+}
+
+// ---------- Ada penceresi ----------
+function createWindow() {
+  win = new BrowserWindow({
+    width: WIN_W,
+    height: WIN_H,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true);
+  // Şeffaf alan tıklamaları alttaki pencerelere geçsin; fare hareketleri yine de gelsin
+  win.setIgnoreMouseEvents(true, { forward: true });
+  placeOn(screen.getPrimaryDisplay());
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('did-finish-load', () => {
+    send('config', configPayload());
+    sendGeometry();
+    sendWallpaper(true);
+    if (lastWeather) send('weather', lastWeather);
+    if (lastCalendar) send('calendar', lastCalendar);
+  });
+  win.once('ready-to-show', () => updatePresence(true));
+  // Metin girilen panellerde (not, hesap makinesi) odak alınır; dışarı tıklanınca bırakılır
+  win.on('blur', () => {
+    if (win.isFocusable()) {
+      win.setFocusable(false);
+      send('blur');
+    }
+  });
+}
+
+// Adanın bulunduğu ekran ve pencere konumu (cam efekti duvar kâğıdını hizalamak için)
+function sendGeometry() {
+  if (!win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  const d = screen.getDisplayMatching(b).bounds;
+  send('geometry', { dx: b.x - d.x, dy: b.y - d.y, dw: d.width, dh: d.height });
+}
+
+// ---------- Duvar kâğıdı (cam efekti ve vurgu rengi) ----------
+let wallpaperSig = '';
+function wallpaperPath() {
+  const themes = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes');
+  const candidates = [path.join(themes, 'TranscodedWallpaper'), path.join(themes, 'CachedFiles')];
+  if (fs.existsSync(candidates[0])) return candidates[0];
+  try {
+    const f = fs.readdirSync(candidates[1]).find((n) => /\.(jpe?g|png|bmp)$/i.test(n));
+    if (f) return path.join(candidates[1], f);
+  } catch {}
+  return null;
+}
+function sendWallpaper(force = false) {
+  const p = wallpaperPath();
+  if (!p) return send('wallpaper', null);
+  let st;
+  try { st = fs.statSync(p); } catch { return; }
+  const sig = `${p}|${st.mtimeMs}|${st.size}`;
+  if (!force && sig === wallpaperSig) return;
+  wallpaperSig = sig;
+  try {
+    const img = nativeImage.createFromBuffer(fs.readFileSync(p));
+    if (img.isEmpty()) return send('wallpaper', null);
+    // Küçük kopya yeter: zaten bulanıklaştırılacak
+    send('wallpaper', img.resize({ width: 480, quality: 'good' }).toDataURL());
+  } catch (e) {
+    console.warn('[wallpaper]', e.message);
+  }
+}
+
+// ---------- Sistem bilgisi (CPU / RAM / ağ) ----------
+let lastCpu = null;
+let lastNet = null;
+let lastStats = null;
+function cpuTimes() {
+  let idle = 0, total = 0;
+  for (const c of os.cpus()) {
+    for (const k in c.times) total += c.times[k];
+    idle += c.times.idle;
+  }
+  return { idle, total };
+}
+function sampleStats() {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  const now = cpuTimes();
+  let cpu = null;
+  if (lastCpu) {
+    const dt = now.total - lastCpu.total;
+    cpu = dt > 0 ? Math.max(0, Math.min(100, 100 * (1 - (now.idle - lastCpu.idle) / dt))) : 0;
+  }
+  lastCpu = now;
+  const total = os.totalmem();
+  const used = total - os.freemem();
+  lastStats = { cpu, memUsed: used, memTotal: total, rx: lastStats?.rx ?? null, tx: lastStats?.tx ?? null };
+  send('stats', lastStats);
+  helperCommand('net'); // ağ sayaçlarını iste (cevap: type=net)
+}
+function onNet(m) {
+  const t = Date.now();
+  if (lastNet && t > lastNet.t) {
+    const s = (t - lastNet.t) / 1000;
+    const rx = Math.max(0, (m.rx - lastNet.rx) / s);
+    const tx = Math.max(0, (m.tx - lastNet.tx) / s);
+    if (lastStats) { lastStats.rx = rx; lastStats.tx = tx; send('stats', lastStats); }
+  }
+  lastNet = { t, rx: m.rx, tx: m.tx };
+}
+
+// ---------- Araçlar ----------
+let awakeId = null;
+function setAwake(on) {
+  if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null; }
+  send('config', configPayload());
+}
+
+// Pano geçmişi: yalnızca bellekte, yalnızca metin
+const clipHistory = [];
+let lastClip = '';
+async function pollClipboard() {
+  if (!settings.tools.includes('clipboard')) return;
+  let t = '';
+  // Yeni Electron sürümlerinde readText bir Promise döndürür; ikisini de destekle
+  try { t = String((await clipboard.readText()) || ''); } catch { return; }
+  if (!t || t === lastClip) return;
+  lastClip = t;
+  if (t.length > 20000) return;
+  const i = clipHistory.indexOf(t);
+  if (i >= 0) clipHistory.splice(i, 1);
+  clipHistory.unshift(t);
+  if (clipHistory.length > 30) clipHistory.pop();
+  send('clipboard', clipHistory);
+}
+
+const NOTES_FILE = () => path.join(app.getPath('userData'), 'notlar.md');
+
+ipcMain.on('tool', (_e, name, arg) => {
+  switch (name) {
+    case 'screenshot':
+      shell.openExternal('ms-screenclip:');
+      break;
+    case 'awake':
+      setAwake(!awakeId);
+      break;
+    case 'color':
+      openColorPicker();
+      break;
+    case 'clip-copy':
+      if (typeof arg === 'string') { lastClip = arg; clipboard.writeText(arg); }
+      break;
+    case 'clip-clear':
+      clipHistory.length = 0;
+      send('clipboard', clipHistory);
+      break;
+    case 'copy':
+      if (typeof arg === 'string') clipboard.writeText(arg);
+      break;
+    case 'notes-save':
+      if (typeof arg === 'string') {
+        try { fs.writeFileSync(NOTES_FILE(), arg.slice(0, 200000)); } catch (e) { console.warn('[notes]', e.message); }
+      }
+      break;
+    case 'focus':
+      // Metin girişi için pencereye geçici olarak odak ver
+      if (arg) { win.setFocusable(true); win.focus(); }
+      else if (win.isFocusable()) win.setFocusable(false);
+      break;
+  }
+});
+ipcMain.handle('tool:get', (_e, name) => {
+  if (name === 'clipboard') return clipHistory;
+  if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
+  return null;
+});
+
+// ---------- Renk seçici ----------
+let pickerWins = [];
+async function openColorPicker() {
+  if (pickerWins.length) return;
+  const displays = screen.getAllDisplays();
+  const maxW = Math.max(...displays.map((d) => Math.round(d.bounds.width * d.scaleFactor)));
+  const maxH = Math.max(...displays.map((d) => Math.round(d.bounds.height * d.scaleFactor)));
+  const wasVisible = win.isVisible();
+  if (wasVisible) win.hide(); // adanın kendisi görüntüye girmesin
+  let sources = [];
+  try {
+    sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: maxW, height: maxH } });
+  } catch (e) {
+    console.warn('[picker]', e.message);
+  }
+  if (wasVisible) { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
+  for (const d of displays) {
+    const src = sources.find((s) => String(s.display_id) === String(d.id)) || (displays.length === 1 ? sources[0] : null);
+    if (!src) continue;
+    const pw = new BrowserWindow({
+      ...d.bounds,
+      frame: false,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      fullscreenable: false,
+      backgroundColor: '#000000',
+      show: false,
+      webPreferences: { preload: path.join(__dirname, 'picker-preload.js'), contextIsolation: true },
+    });
+    pw.setAlwaysOnTop(true, 'screen-saver');
+    pw.setBounds(d.bounds);
+    pw.loadFile(path.join(__dirname, 'renderer', 'picker.html'));
+    const shot = src.thumbnail.toDataURL();
+    pw.webContents.once('did-finish-load', () => {
+      pw.webContents.send('picker:image', shot);
+      pw.show();
+      pw.focus();
+    });
+    pw.on('closed', () => {
+      pickerWins = pickerWins.filter((w) => w !== pw);
+    });
+    pickerWins.push(pw);
+  }
+}
+function closePickers() {
+  for (const w of pickerWins.slice()) if (!w.isDestroyed()) w.close();
+  pickerWins = [];
+}
+ipcMain.on('picker:done', (_e, hex) => {
+  closePickers();
+  if (typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)) {
+    clipboard.writeText(hex.toUpperCase());
+    send('notify', { title: hex.toUpperCase(), body: 'Renk panoya kopyalandı', icon: 'color', color: hex, duration: 3500 });
+  }
+});
+
+function send(channel, payload) {
+  if (process.env.ADA_DEBUG) {
+    try { structuredClone(payload); } catch (e) { console.warn('[send] kopyalanamadı:', channel, e.message, Array.isArray(payload) ? payload.map((x) => Object.prototype.toString.call(x)) : ''); }
+  }
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+// ---------- Monitör seçimi ----------
+// Kural: ana ekran boşsa orada; ana ekran meşgulse (tam ekran / büyütülmüş uygulama) boş olan
+// diğer monitöre geç; hepsi meşgulse gizlen.
+let currentDisplayId = null;
+let lastMonitors = [];
+let userHidden = false;
+let interactive = false;
+let pendingTimer = null;
+
+function placeOn(display) {
+  const { bounds } = display;
+  win.setBounds({
+    x: Math.round(bounds.x + (bounds.width - WIN_W) / 2),
+    y: bounds.y,
+    width: WIN_W,
+    height: WIN_H,
+  });
+  currentDisplayId = display.id;
+  sendGeometry();
+}
+
+function pickDisplay() {
+  const displays = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  const busy = new Set();
+  for (const m of lastMonitors) {
+    const isBusy = m.busy === 'fullscreen' || (m.busy === 'maximized' && settings.hideOn === 'maximized');
+    if (!isBusy) continue;
+    const dip = screen.screenToDipRect(null, { x: m.x, y: m.y, width: m.w, height: m.h });
+    busy.add(screen.getDisplayMatching(dip).id);
+  }
+  if (!busy.has(primary.id)) return primary;
+  return displays.find((d) => d.id !== primary.id && !busy.has(d.id)) || null;
+}
+
+function updatePresence(immediate = false) {
+  if (!win || win.isDestroyed()) return;
+  clearTimeout(pendingTimer);
+  const apply = () => {
+    if (interactive) return; // fare adanın üzerindeyken yer değiştirme
+    const target = userHidden ? null : pickDisplay();
+    if (process.env.ADA_DEBUG) console.log('[presence]', target ? `ekran ${target.id} (${target.bounds.x},${target.bounds.y})` : 'gizli');
+    if (!target) {
+      if (win.isVisible()) {
+        win.hide();
+        send('visible', false);
+      }
+      return;
+    }
+    const moved = target.id !== currentDisplayId;
+    if (moved) placeOn(target); // görünürken doğrudan taşı (gizle/göster yok)
+    if (!win.isVisible()) {
+      win.showInactive();
+      win.setAlwaysOnTop(true, 'screen-saver');
+      send('visible', true);
+      send('appear');
+    } else if (moved) {
+      send('appear');
+    }
+  };
+  // Alt+Tab gibi çok kısa geçişleri yutmak için küçük bir bekleme (yardımcı zaten 40 ms birleştiriyor)
+  if (immediate) apply();
+  else pendingTimer = setTimeout(apply, 120);
+}
+
+// ---------- PowerShell yardımcısı (medya + ses + monitörler) ----------
+function startHelper() {
+  const script = path.join(__dirname, '..', 'helper', 'system.ps1').replace('app.asar', 'app.asar.unpacked');
+  helper = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-SelfPid', String(process.pid)],
+    { windowsHide: true }
+  );
+  const rl = readline.createInterface({ input: helper.stdout });
+  rl.on('line', (line) => {
+    line = line.replace(/^﻿/, '').trim();
+    if (!line) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (process.env.ADA_DEBUG) console.log('[sys]', JSON.stringify(msg).slice(0, 220));
+    if (msg.type === 'ready') helperRestarts = 0;
+    else if (msg.type === 'error') console.warn('[helper]', msg.where, msg.message);
+    else if (msg.type === 'monitors') {
+      lastMonitors = msg.list || [];
+      updatePresence();
+    } else if (msg.type === 'net') onNet(msg);
+    else send('sys', msg);
+  });
+  helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
+  helper.on('exit', (code) => {
+    helper = null;
+    if (quitting) return;
+    const delay = Math.min(30000, 1000 * 2 ** helperRestarts++);
+    console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);
+    setTimeout(startHelper, delay);
+  });
+}
+
+function helperCommand(cmd) {
+  if (helper && helper.stdin.writable) helper.stdin.write(cmd + '\n');
+}
+
+ipcMain.on('media', (_e, cmd) => {
+  if (['toggle', 'next', 'prev'].includes(cmd)) helperCommand(cmd);
+});
+ipcMain.on('volume', (_e, v) => {
+  if (v === 'mute') helperCommand('mute');
+  else if (typeof v === 'number' && isFinite(v)) helperCommand('vol ' + Math.max(0, Math.min(1, v)).toFixed(3));
+});
+ipcMain.on('interactive', (_e, on) => {
+  if (!win) return;
+  interactive = !!on;
+  if (on) win.setIgnoreMouseEvents(false);
+  else {
+    win.setIgnoreMouseEvents(true, { forward: true });
+    updatePresence();
+  }
+});
+ipcMain.on('open-settings', () => openSettings());
+
+// ---------- Hava durumu (Open-Meteo, anahtar gerektirmez) ----------
+let lastWeather = null;
+async function geocode(city) {
+  const u = `https://geocoding-api.open-meteo.com/v1/search?count=1&language=tr&name=${encodeURIComponent(city)}`;
+  const r = await fetch(u);
+  const j = await r.json();
+  const g = j.results && j.results[0];
+  if (!g) throw new Error('Şehir bulunamadı');
+  return { lat: g.latitude, lon: g.longitude, label: [g.name, g.admin1, g.country].filter(Boolean).join(', ') };
+}
+async function refreshWeather() {
+  if (settings.lat == null) {
+    lastWeather = null;
+    send('weather', null);
+    return;
+  }
+  try {
+    const u =
+      `https://api.open-meteo.com/v1/forecast?latitude=${settings.lat}&longitude=${settings.lon}` +
+      `&current=temperature_2m,weather_code,is_day,apparent_temperature` +
+      `&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`;
+    const j = await (await fetch(u)).json();
+    lastWeather = {
+      temp: j.current.temperature_2m,
+      feels: j.current.apparent_temperature,
+      code: j.current.weather_code,
+      isDay: !!j.current.is_day,
+      max: j.daily?.temperature_2m_max?.[0],
+      min: j.daily?.temperature_2m_min?.[0],
+      city: (settings.cityLabel || settings.city).split(',')[0],
+      at: Date.now(),
+    };
+    send('weather', lastWeather);
+  } catch (e) {
+    console.warn('[weather]', e.message);
+  }
+}
+
+// ---------- Takvim (iCal / .ics adresleri) ----------
+let lastCalendar = null;
+const textOf = (v) => (v == null ? '' : typeof v === 'object' ? String(v.val ?? '') : String(v));
+async function refreshCalendar() {
+  const urls = (settings.icsUrls || []).filter(Boolean);
+  if (!urls.length) {
+    lastCalendar = { events: [], configured: false };
+    send('calendar', lastCalendar);
+    return lastCalendar;
+  }
+  // Ay görünümü için geniş aralık: önceki aydan iki ay sonrasına kadar
+  const nowD = new Date();
+  const from = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 1);
+  const to = new Date(nowD.getFullYear(), nowD.getMonth() + 3, 1);
+  const events = [];
+  const errors = [];
+  for (const raw of urls) {
+    const url = raw.trim().replace(/^webcal:\/\//i, 'https://');
+    try {
+      const data = await ical.async.fromURL(url);
+      for (const v of Object.values(data)) {
+        if (!v || v.type !== 'VEVENT') continue;
+        if (v.status === 'CANCELLED') continue;
+        let instances = [];
+        try {
+          instances = ical.expandRecurringEvent(v, { from, to, expandOngoing: true });
+        } catch {
+          if (v.start) instances = [{ start: v.start, end: v.end || v.start, isFullDay: v.datetype === 'date', summary: v.summary }];
+        }
+        for (const inst of instances) {
+          const start = +new Date(inst.start);
+          const end = +new Date(inst.end || inst.start);
+          events.push({
+            id: `${v.uid}|${start}`,
+            title: textOf(inst.summary ?? v.summary) || '(Başlıksız)',
+            location: textOf(v.location),
+            notes: textOf(v.description).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+            start,
+            end,
+            allDay: !!inst.isFullDay,
+          });
+        }
+      }
+    } catch (e) {
+      errors.push(e.message);
+      console.warn('[calendar]', e.message);
+    }
+  }
+  events.sort((a, b) => a.start - b.start);
+  lastCalendar = { events: events.slice(0, 800), configured: true, errors, at: Date.now() };
+  send('calendar', lastCalendar);
+  return lastCalendar;
+}
+
+// ---------- Ayarlar penceresi ----------
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show();
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 760,
+    height: 600,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    title: 'Dinamik Ada — Ayarlar',
+    backgroundColor: '#111113',
+    autoHideMenuBar: true,
+    resizable: false,
+    maximizable: false,
+    webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), contextIsolation: true },
+  });
+  settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
+}
+
+ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
+ipcMain.handle('settings:save', async (_e, s) => {
+  const result = { ok: true };
+  // Görünüm ve genel ayarlar (anında uygulanır)
+  settings.appearance = s.appearance === 'solid' ? 'solid' : 'glass';
+  settings.idleAlpha = Math.max(10, Math.min(100, Math.round(Number(s.idleAlpha) || 45)));
+  settings.hoverAlpha = Math.max(10, Math.min(100, Math.round(Number(s.hoverAlpha) || 70)));
+  settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';
+  settings.showStats = !!s.showStats;
+  settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
+  if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);
+  const city = String(s.city || '').trim();
+  if (city !== settings.city) {
+    if (!city) {
+      Object.assign(settings, { city: '', cityLabel: '', lat: null, lon: null });
+    } else {
+      try {
+        const g = await geocode(city);
+        Object.assign(settings, { city, cityLabel: g.label, lat: g.lat, lon: g.lon });
+      } catch (e) {
+        return { ok: false, field: 'city', error: e.message };
+      }
+    }
+  }
+  settings.icsUrls = (Array.isArray(s.icsUrls) ? s.icsUrls : []).map((u) => String(u).trim()).filter((u) => /^(https?|webcal):\/\//i.test(u));
+  settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
+  settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
+  saveSettings();
+  send('config', configPayload());
+  updatePresence(true);
+  await refreshWeather();
+  const cal = await refreshCalendar();
+  result.cityLabel = settings.cityLabel;
+  result.eventCount = cal.events.length;
+  result.calendarErrors = cal.errors || [];
+  return result;
+});
+
+// ---------- Yerel bildirim API'si ----------
+// POST http://127.0.0.1:47800/notify  {"title":"...","body":"...","icon":"info|music|timer|bolt|wifi|bell|calendar"}
+// GET  http://127.0.0.1:47800/notify?title=...&body=...
+function startApi() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, `http://127.0.0.1:${API_PORT}`);
+    if (url.pathname !== '/notify') {
+      res.writeHead(404).end('not found');
+      return;
+    }
+    const finish = (data) => {
+      send('notify', {
+        title: String(data.title || 'Bildirim').slice(0, 120),
+        body: String(data.body || '').slice(0, 300),
+        icon: String(data.icon || 'bell'),
+        duration: Math.max(1000, Math.min(15000, Number(data.duration) || 4500)),
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}');
+    };
+    if (req.method === 'GET') {
+      finish(Object.fromEntries(url.searchParams));
+    } else if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 10000) req.destroy();
+      });
+      req.on('end', () => {
+        try {
+          finish(JSON.parse(body || '{}'));
+        } catch {
+          res.writeHead(400).end('invalid json');
+        }
+      });
+    } else {
+      res.writeHead(405).end();
+    }
+  });
+  server.on('error', (e) => console.warn('[api]', e.message));
+  server.listen(API_PORT, '127.0.0.1');
+}
+
+// ---------- Tepsi simgesi ----------
+function makeTrayIcon() {
+  // 32x32 BGRA: şeffaf zemin üzerinde beyaz hap (ada) şekli
+  const S = 32;
+  const buf = Buffer.alloc(S * S * 4);
+  const cx1 = 10, cx2 = 22, cy = 16, r = 7;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const nx = Math.max(cx1, Math.min(cx2, x + 0.5));
+      const d = Math.hypot(x + 0.5 - nx, y + 0.5 - cy);
+      const a = Math.max(0, Math.min(1, r + 0.5 - d));
+      const i = (y * S + x) * 4;
+      buf[i] = buf[i + 1] = buf[i + 2] = 255;
+      buf[i + 3] = Math.round(a * 255);
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: S, height: S });
+}
+
+// Otomatik başlatma: Başlangıç klasörüne kısayol.
+// (Run kayıt defteri girdisi bazı sistemlerde açılışta çalışmadı ve Görev Yöneticisi'nde görünmedi;
+// Başlangıç klasöründeki kısayolu Windows her zaman çalıştırır ve listede gösterir.)
+const STARTUP_LNK = () => path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Dinamik Ada.lnk');
+
+function isAutoStart() {
+  return fs.existsSync(STARTUP_LNK());
+}
+
+function setAutoStart(on) {
+  const lnk = STARTUP_LNK();
+  // Eski yöntemle eklenmiş Run girdisini temizle (çift başlatmayı önlemek için)
+  app.setLoginItemSettings({ openAtLogin: false });
+  if (!on) {
+    try { fs.unlinkSync(lnk); } catch {}
+    return;
+  }
+  const opts = app.isPackaged
+    ? { target: process.execPath, cwd: path.dirname(process.execPath) }
+    : { target: process.execPath, args: `"${app.getAppPath()}"`, cwd: app.getAppPath() };
+  shell.writeShortcutLink(lnk, 'create', {
+    ...opts,
+    description: 'Dinamik Ada',
+    icon: process.execPath,
+    iconIndex: 0,
+    appUserModelId: 'com.dinamikada.app',
+  });
+}
+
+// İkinci kez açılmaya çalışılırsa (ör. kısayola tekrar tıklama) ayarları göster
+app.on('second-instance', () => {
+  userHidden = false;
+  updatePresence(true);
+  openSettings();
+});
+
+function buildTray() {
+  tray = new Tray(makeTrayIcon());
+  tray.setToolTip('Dinamik Ada');
+  const refresh = () => {
+    const startup = isAutoStart();
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'Adayı göster',
+          type: 'checkbox',
+          checked: !userHidden,
+          click: (i) => {
+            userHidden = !i.checked;
+            updatePresence(true);
+          },
+        },
+        { label: 'Ayarlar…', click: openSettings },
+        {
+          label: 'Windows ile başlat',
+          type: 'checkbox',
+          checked: startup,
+          click: (i) => setAutoStart(i.checked),
+        },
+        { type: 'separator' },
+        {
+          label: 'Test bildirimi',
+          click: () => send('notify', { title: 'Merhaba 👋', body: 'Dinamik Ada çalışıyor.', icon: 'bell', duration: 4000 }),
+        },
+        { label: '5 dk zamanlayıcı', click: () => send('timer', 5) },
+        { type: 'separator' },
+        { label: 'Çıkış', click: () => app.quit() },
+      ])
+    );
+  };
+  refresh();
+  tray.on('right-click', refresh);
+  tray.on('click', () => {
+    userHidden = !userHidden;
+    updatePresence(true);
+    refresh();
+  });
+}
+
+app.whenReady().then(() => {
+  loadSettings();
+  createWindow();
+  startHelper();
+  startApi();
+  buildTray();
+  refreshWeather();
+  refreshCalendar();
+  setInterval(refreshWeather, 15 * 60e3);
+  setInterval(refreshCalendar, 10 * 60e3);
+  setInterval(sampleStats, 2000);
+  setInterval(pollClipboard, 1200);
+  setInterval(() => sendWallpaper(false), 30000); // duvar kâğıdı değişti mi?
+  Promise.resolve().then(() => clipboard.readText()).then((t) => (lastClip = String(t || ''))).catch(() => {});
+  const onDisplays = () => {
+    currentDisplayId = null; // konumu yeniden hesapla
+    updatePresence(true);
+  };
+  screen.on('display-metrics-changed', onDisplays);
+  screen.on('display-added', onDisplays);
+  screen.on('display-removed', onDisplays);
+  // İlk açılışta ayar yoksa ayar penceresini göster
+  if (settings.lat == null && !(settings.icsUrls || []).length && !fs.existsSync(SETTINGS_FILE())) openSettings();
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  if (helper) {
+    try {
+      helper.stdin.end();
+    } catch {}
+    setTimeout(() => helper && helper.kill(), 500);
+  }
+});
+
+// Ayarlar penceresi kapanınca uygulama kapanmasın
+app.on('window-all-closed', () => {});

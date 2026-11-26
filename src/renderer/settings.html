@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+  <title>Dinamik Ada — Ayarlar</title>
+  <style>
+    :root { --bg: #0f0f11; --side: #161618; --card: #1c1c1f; --line: #2a2a2e; --fg: #f5f5f7; --muted: #8e8e93; --accent: #0a84ff; --ok: #30d158; --err: #ff453a; }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body { display: flex; background: var(--bg); color: var(--fg); font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+    nav { width: 200px; flex: none; background: var(--side); padding: 18px 10px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); }
+    nav .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 16px; font-weight: 700; font-size: 14px; }
+    nav .brand i { width: 30px; height: 14px; border-radius: 7px; background: #000; box-shadow: inset 0 0 0 1px #333; }
+    nav button { all: unset; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: #d1d1d6; }
+    nav button:hover { background: rgba(255,255,255,.05); }
+    nav button.on { background: rgba(10,132,255,.16); color: #fff; }
+    nav button.on::before { content: ''; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); margin-left: -6px; }
+    nav .grow { flex: 1; }
+    nav .ver { color: var(--muted); font-size: 11px; padding: 0 12px; }
+    main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .scroll { flex: 1; overflow-y: auto; padding: 24px 28px 12px; }
+    section { display: none; }
+    section.on { display: block; }
+    h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+    .sub { color: var(--muted); margin-bottom: 18px; }
+    .card { background: var(--card); border-radius: 12px; padding: 4px 16px; margin-bottom: 14px; }
+    .row { display: flex; align-items: center; gap: 16px; padding: 12px 0; }
+    .row + .row { border-top: 1px solid var(--line); }
+    .row .lbl { flex: 1; min-width: 0; }
+    .row .lbl b { display: block; font-weight: 600; }
+    .row .lbl span { color: var(--muted); font-size: 12px; line-height: 1.4; }
+    .stack { padding: 12px 0; }
+    .stack + .row, .row + .stack { border-top: 1px solid var(--line); }
+    label.title { display: block; font-weight: 600; margin-bottom: 6px; }
+    input[type=text], textarea, select { width: 100%; background: #0d0d0f; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; user-select: text; }
+    select { width: auto; min-width: 210px; }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    textarea { min-height: 84px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.5; }
+    .status { font-size: 12px; margin-top: 6px; min-height: 16px; }
+    .ok { color: var(--ok); } .err { color: var(--err); }
+    /* Anahtar */
+    .sw { position: relative; width: 40px; height: 22px; flex: none; }
+    .sw input { opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; position: absolute; z-index: 1; }
+    .sw i { position: absolute; inset: 0; border-radius: 11px; background: #3a3a3e; transition: background .15s; }
+    .sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .18s; }
+    .sw input:checked + i { background: var(--accent); }
+    .sw input:checked + i::after { transform: translateX(18px); }
+    /* Kaydırıcı */
+    .range { display: flex; align-items: center; gap: 10px; width: 240px; }
+    .range input { flex: 1; accent-color: var(--accent); }
+    .range output { width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    /* Seçenek kartları */
+    .seg { display: flex; gap: 10px; }
+    .seg label { flex: 1; cursor: pointer; }
+    .seg input { display: none; }
+    .seg .opt { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; }
+    .seg input:checked + .opt { border-color: var(--accent); background: rgba(10,132,255,.08); }
+    .seg .pv { height: 26px; border-radius: 13px; margin: 2px auto 10px; width: 80%; }
+    .pv.glass { background: linear-gradient(120deg, rgba(60,80,140,.9), rgba(140,70,150,.9) 55%, rgba(220,110,60,.9)); box-shadow: inset 0 0 0 100px rgba(0,0,0,.45); }
+    .pv.solid { background: #000; box-shadow: inset 0 0 0 1px #333; }
+    .colors { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .colors button { all: unset; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+    .colors button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+    .colors .auto { width: auto; padding: 0 10px; border-radius: 12px; background: #2c2c2e; display: flex; align-items: center; font-size: 12px; height: 24px; }
+    .colors input[type=color] { width: 28px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
+    /* Araçlar */
+    .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0; }
+    .tool { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #141416; }
+    .tool .ti { width: 30px; height: 30px; border-radius: 9px; background: #2a2a2e; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; }
+    .tool .tl { flex: 1; }
+    .tool .tl b { display: block; font-weight: 600; font-size: 12.5px; }
+    .tool .tl span { color: var(--muted); font-size: 11px; }
+    details summary { cursor: pointer; color: var(--accent); font-size: 12px; margin-top: 8px; }
+    details ol { color: var(--muted); font-size: 12px; padding-left: 18px; margin-top: 6px; line-height: 1.6; }
+    footer { display: flex; align-items: center; gap: 12px; padding: 12px 28px; border-top: 1px solid var(--line); background: var(--bg); }
+    footer .spacer { flex: 1; }
+    .btn { all: unset; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 20px; font-weight: 600; cursor: pointer; }
+    .btn:hover { filter: brightness(1.1); }
+    .btn[disabled] { opacity: .5; pointer-events: none; }
+    code { background: #0d0d0f; padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="brand"><i></i>Dinamik Ada</div>
+    <button data-sec="genel" class="on">⚙️ Genel</button>
+    <button data-sec="gorunum">🎨 Görünüm</button>
+    <button data-sec="araclar">🧰 Araçlar</button>
+    <button data-sec="takvim">📅 Takvim</button>
+    <button data-sec="hava">⛅ Hava durumu</button>
+    <div class="grow"></div>
+    <div class="ver" id="ver"></div>
+  </nav>
+  <main>
+    <div class="scroll">
+      <!-- GENEL -->
+      <section id="genel" class="on">
+        <h1>Genel</h1>
+        <div class="sub">Başlangıç, monitörler ve sistem bilgisi</div>
+        <div class="card">
+          <div class="row">
+            <div class="lbl"><b>Windows ile başlat</b><span>Oturum açınca ada kendiliğinden gelsin</span></div>
+            <label class="sw"><input type="checkbox" id="autoStart"><i></i></label>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Monitörü meşgul say</b><span>Ada ana ekranda durur. Ana ekran meşgulse boş monitöre geçer, hepsi meşgulse gizlenir.</span></div>
+            <select id="hideOn">
+              <option value="maximized">Büyütülmüş veya tam ekran pencere</option>
+              <option value="fullscreen">Sadece tam ekran (oyun, video)</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Adada CPU / RAM göster</b><span>Boştaki adada işlemci ve bellek kullanımı. Ayrıntılar genişletilmiş görünümde her zaman var.</span></div>
+            <label class="sw"><input type="checkbox" id="showStats"><i></i></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- GÖRÜNÜM -->
+      <section id="gorunum">
+        <h1>Görünüm</h1>
+        <div class="sub">Adanın stili, koyuluğu ve vurgu rengi</div>
+        <div class="card">
+          <div class="stack">
+            <label class="title">Stil</label>
+            <div class="seg">
+              <label><input type="radio" name="appearance" value="glass"><div class="opt"><div class="pv glass"></div>Cam<div class="hint">Duvar kâğıdının bulanık hâli</div></div></label>
+              <label><input type="radio" name="appearance" value="solid"><div class="opt"><div class="pv solid"></div>Düz siyah<div class="hint">Klasik ada</div></div></label>
+            </div>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Koyuluk (fare uzaktayken)</b></div>
+            <div class="range"><input type="range" id="idleAlpha" min="10" max="100"><output id="idleAlphaV"></output></div>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Koyuluk (fare üzerindeyken)</b></div>
+            <div class="range"><input type="range" id="hoverAlpha" min="10" max="100"><output id="hoverAlphaV"></output></div>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Vurgu rengi</b><span>Takvimde bugün, göstergeler ve açık araçlar</span></div>
+            <div class="colors" id="colors">
+              <button class="auto" data-c="auto" title="Duvar kâğıdından">Otomatik</button>
+              <button data-c="#0a84ff" style="background:#0a84ff"></button>
+              <button data-c="#bf5af2" style="background:#bf5af2"></button>
+              <button data-c="#ff375f" style="background:#ff375f"></button>
+              <button data-c="#ff9f0a" style="background:#ff9f0a"></button>
+              <button data-c="#30d158" style="background:#30d158"></button>
+              <button data-c="#64d2ff" style="background:#64d2ff"></button>
+              <input type="color" id="customColor" title="Özel renk">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ARAÇLAR -->
+      <section id="araclar">
+        <h1>Araçlar</h1>
+        <div class="sub">Genişletilmiş adada görünecek kutucuklar</div>
+        <div class="card"><div class="tools" id="tools"></div></div>
+        <div class="hint">Pano geçmişi yalnızca bellekte tutulur, uygulama kapanınca silinir. Notlar <code>%APPDATA%\dinamik-ada\notlar.md</code> dosyasına kaydedilir.</div>
+      </section>
+
+      <!-- TAKVİM -->
+      <section id="takvim">
+        <h1>Takvim</h1>
+        <div class="sub">Etkinlikler ay görünümünde noktayla işaretlenir</div>
+        <div class="card">
+          <div class="stack">
+            <label class="title" for="ics">Takvim adresleri (iCal / .ics), her satıra bir tane</label>
+            <textarea id="ics" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
+            <div class="status" id="cal-status"></div>
+            <details>
+              <summary>Google Takvim adresimi nasıl bulurum?</summary>
+              <ol>
+                <li>calendar.google.com → sağ üstte ⚙️ → <b>Ayarlar</b></li>
+                <li>Soldan <b>Takvimlerimin ayarları</b> altında takviminizi seçin</li>
+                <li><b>Takvimi entegre et</b> → <b>iCal biçimindeki gizli adres</b> değerini kopyalayıp buraya yapıştırın</li>
+              </ol>
+              <div class="hint">Outlook: Ayarlar → Takvim → Paylaşılan takvimler → Takvim yayımla → ICS bağlantısı. iCloud: takvimi herkese açık paylaşıp webcal:// bağlantısını yapıştırın. Gizli adresi kimseyle paylaşmayın.</div>
+            </details>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Hatırlatma</b><span>Etkinlik yaklaşınca adada bildirim</span></div>
+            <select id="rem">
+              <option value="0">Sadece başlarken</option>
+              <option value="5">5 dk önce</option>
+              <option value="10">10 dk önce</option>
+              <option value="15">15 dk önce</option>
+              <option value="30">30 dk önce</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- HAVA -->
+      <section id="hava">
+        <h1>Hava durumu</h1>
+        <div class="sub">Open-Meteo üzerinden, 15 dakikada bir güncellenir</div>
+        <div class="card">
+          <div class="stack">
+            <label class="title" for="city">Şehir veya ilçe</label>
+            <input type="text" id="city" placeholder="ör. Etimesgut">
+            <div class="status" id="city-status"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <span class="status" id="save-status"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="save">Kaydet</button>
+    </footer>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const TOOL_INFO = {
+      timer: ['⏱️', 'Zamanlayıcı', 'Geri sayım, adada halka olarak'],
+      calendar: ['📅', 'Takvim', 'Ay görünümü ve gün ayrıntısı'],
+      screenshot: ['📸', 'Ekran görüntüsü', 'Windows Ekran Alıntısı'],
+      color: ['🎯', 'Renk seçici', 'Ekrandan renk al, HEX kopyala'],
+      clipboard: ['📋', 'Pano geçmişi', 'Son kopyalanan metinler'],
+      awake: ['☕', 'Uyanık tut', 'Ekran kapanmasın'],
+      calc: ['🧮', 'Hesap makinesi', 'Yazdıkça sonuç'],
+      notes: ['📝', 'Notlar', 'Otomatik kaydedilen not'],
+    };
+    let accent = 'auto';
+
+    document.querySelectorAll('nav button[data-sec]').forEach((b) => b.onclick = () => {
+      document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === b.dataset.sec));
+    });
+    const bindRange = (id) => { const r = $(id), o = $(id + 'V'); const f = () => (o.textContent = '%' + r.value); r.oninput = f; f(); };
+    function setAccent(c) {
+      accent = c;
+      document.querySelectorAll('#colors button').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+      if (c !== 'auto' && !document.querySelector(`#colors button[data-c="${c}"]`)) $('customColor').value = c;
+    }
+    document.querySelectorAll('#colors button').forEach((b) => b.onclick = () => setAccent(b.dataset.c));
+    $('customColor').oninput = (e) => setAccent(e.target.value);
+
+    async function load() {
+      const s = await settingsApi.get();
+      $('ver').textContent = 'Sürüm ' + s.version;
+      $('autoStart').checked = !!s.autoStart;
+      $('hideOn').value = s.hideOn;
+      $('showStats').checked = s.showStats !== false;
+      document.querySelector(`input[name=appearance][value=${s.appearance || 'glass'}]`).checked = true;
+      $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
+      $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
+      setAccent(s.accent || 'auto');
+      const tools = $('tools');
+      for (const t of s.allTools) {
+        const [ic, name, desc] = TOOL_INFO[t] || ['•', t, ''];
+        tools.insertAdjacentHTML('beforeend', `<div class="tool"><div class="ti">${ic}</div><div class="tl"><b>${name}</b><span>${desc}</span></div><label class="sw"><input type="checkbox" data-tool="${t}" ${s.tools.includes(t) ? 'checked' : ''}><i></i></label></div>`);
+      }
+      $('city').value = s.city || '';
+      if (s.cityLabel) $('city-status').innerHTML = `<span class="ok">✓ ${s.cityLabel}</span>`;
+      $('ics').value = (s.icsUrls || []).join('\n');
+      $('rem').value = String(s.reminderMin);
+      if (![...$('rem').options].some((o) => o.value === String(s.reminderMin))) $('rem').value = '10';
+    }
+    $('save').onclick = async () => {
+      $('save').disabled = true;
+      $('save-status').textContent = 'Kaydediliyor…';
+      const r = await settingsApi.save({
+        autoStart: $('autoStart').checked,
+        hideOn: $('hideOn').value,
+        showStats: $('showStats').checked,
+        appearance: document.querySelector('input[name=appearance]:checked').value,
+        idleAlpha: +$('idleAlpha').value,
+        hoverAlpha: +$('hoverAlpha').value,
+        accent,
+        tools: [...document.querySelectorAll('[data-tool]')].filter((x) => x.checked).map((x) => x.dataset.tool),
+        city: $('city').value,
+        icsUrls: $('ics').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
+        reminderMin: +$('rem').value,
+      });
+      $('save').disabled = false;
+      if (!r.ok) {
+        $('save-status').innerHTML = `<span class="err">${r.error}</span>`;
+        if (r.field === 'city') { $('city-status').innerHTML = `<span class="err">✗ ${r.error}</span>`; document.querySelector('[data-sec=hava]').click(); }
+        return;
+      }
+      $('save-status').innerHTML = '<span class="ok">✓ Kaydedildi</span>';
+      $('city-status').innerHTML = r.cityLabel ? `<span class="ok">✓ ${r.cityLabel}</span>` : '';
+      const n = $('ics').value.trim() ? $('ics').value.trim().split(/\r?\n/).length : 0;
+      if (!n) $('cal-status').textContent = '';
+      else if (r.calendarErrors.length) $('cal-status').innerHTML = `<span class="err">✗ ${r.calendarErrors[0]}</span>`;
+      else $('cal-status').innerHTML = `<span class="ok">✓ ${r.eventCount} etkinlik yüklendi</span>`;
+    };
+    load();
+  </script>
+</body>
+</html>
