@@ -282,10 +282,21 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .text-in { width: 100%; background: rgba(0, 0, 0, .35); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: inherit; font-size: 13.5px; outline: none; user-select: text; }
 .text-in:focus { border-color: var(--ui); }
 #notes-in { height: 220px; resize: none; line-height: 1.45; }
-.calc-out { font-size: 28px; font-weight: 600; text-align: right; margin-top: 8px; min-height: 36px; word-break: break-all; }
-.calc-out.err { color: var(--muted); font-size: 13px; font-weight: 400; padding-top: 10px; }
-.calc-hist { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-.calc-hist div { color: var(--muted); font-size: 12px; text-align: right; }
+/* Hesap makinesi (iOS düzeni) */
+#p-calc { padding: 12px 16px 16px; }
+.calc { outline: none; }
+.calc-top { display: flex; align-items: center; justify-content: space-between; height: 26px; }
+.calc-tip { font-size: 11px; color: var(--muted); transition: opacity .3s; }
+.calc-expr { height: 20px; margin-top: 6px; text-align: right; color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; }
+.calc-disp { height: 64px; line-height: 64px; text-align: right; font-size: 56px; font-weight: 300; letter-spacing: -1px; white-space: nowrap; overflow: hidden; cursor: copy; margin-bottom: 10px; padding-right: 4px; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 62px); gap: 10px; justify-content: space-between; }
+.k { height: 62px; border-radius: 31px; background: #333336; color: #fff; font-size: 27px; font-weight: 400; display: flex; align-items: center; justify-content: center; transition: filter .12s, background-color .2s, color .2s; text-shadow: none; }
+.k:hover { filter: brightness(1.18); }
+.k:active { filter: brightness(1.55); transition: none; }
+.k.fn { background: #a5a5a5; color: #000; font-size: 23px; font-weight: 500; }
+.k.op { background: #ff9f0a; color: #fff; font-size: 31px; }
+.k.op.sel { background: #fff; color: #ff9f0a; }
+.k.wide { grid-column: span 2; width: auto; justify-content: flex-start; padding-left: 24px; }
 
 /* ---------- Kabarcık ---------- */
 #bubble {

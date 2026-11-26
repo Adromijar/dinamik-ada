@@ -1,6 +1,6 @@
 {
   "name": "dinamik-ada",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Windows için Dynamic Island tarzı masaüstü uygulaması",
   "main": "src/main.js",
   "scripts": {

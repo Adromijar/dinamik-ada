@@ -145,11 +145,33 @@
       </div>
 
       <!-- Hesap makinesi -->
-      <div class="page" id="p-calc" data-w="440">
-        <div class="p-head"><button class="back" data-back></button><span>Hesap makinesi</span><span class="spacer"></span><span class="muted small">Enter: sonucu kopyala</span></div>
-        <input id="calc-in" class="text-in num" placeholder="ör. (12,5 + 7) * 3 ^ 2   ·   sqrt(2)   ·   20%" spellcheck="false" autocomplete="off">
-        <div class="calc-out num" id="calc-out"></div>
-        <div class="calc-hist num" id="calc-hist"></div>
+      <div class="page" id="p-calc" data-w="310">
+        <div class="calc" id="calc-pad" tabindex="0">
+          <div class="calc-top"><button class="back" data-back></button><span class="calc-tip" id="calc-tip"></span></div>
+          <div class="calc-expr num" id="calc-expr"></div>
+          <div class="calc-disp num" id="calc-disp" title="Tıkla: kopyala">0</div>
+          <div class="calc-keys">
+            <button class="k fn" data-k="clear" id="k-clear">AC</button>
+            <button class="k fn" data-k="neg">±</button>
+            <button class="k fn" data-k="pct">%</button>
+            <button class="k op" data-k="/">÷</button>
+            <button class="k" data-k="7">7</button>
+            <button class="k" data-k="8">8</button>
+            <button class="k" data-k="9">9</button>
+            <button class="k op" data-k="*">×</button>
+            <button class="k" data-k="4">4</button>
+            <button class="k" data-k="5">5</button>
+            <button class="k" data-k="6">6</button>
+            <button class="k op" data-k="-">−</button>
+            <button class="k" data-k="1">1</button>
+            <button class="k" data-k="2">2</button>
+            <button class="k" data-k="3">3</button>
+            <button class="k op" data-k="+">+</button>
+            <button class="k wide" data-k="0">0</button>
+            <button class="k" data-k=".">,</button>
+            <button class="k op eq" data-k="=">=</button>
+          </div>
+        </div>
       </div>
 
       <!-- Notlar -->

@@ -278,7 +278,7 @@ island.addEventListener('click', (e) => {
 bubble.addEventListener('click', () => { S.hovered = true; showPage('timer'); });
 
 // ---------- Sayfalar ----------
-const INPUT_PAGES = { calc: 'calc-in', notes: 'notes-in' };
+const INPUT_PAGES = { calc: 'calc-pad', notes: 'notes-in' };
 function showPage(name, silent = false) {
   const prev = S.page;
   S.page = name;
@@ -849,34 +849,96 @@ const fmtNum = (v) => {
   const r = Math.round(v * 1e10) / 1e10;
   return r.toLocaleString('tr-TR', { maximumFractionDigits: 10 });
 };
-const calcHist = [];
-$('calc-in').addEventListener('input', () => {
-  const out = $('calc-out');
-  try {
-    const v = calcEval($('calc-in').value);
-    out.textContent = v == null ? '' : '= ' + fmtNum(v);
-    out.classList.remove('err');
-  } catch {
-    out.textContent = $('calc-in').value ? '…' : '';
-    out.classList.add('err');
+// iOS tarzı hesap makinesi: işlem önceliği (2 + 3 × 4 = 14), AC/C, ±, %, tekrar eden "="
+const OP_SYM = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+const C = { cur: '0', tokens: [], fresh: false, done: false, last: null, error: false };
+const calcNum = (s) => parseFloat(s) || 0;
+function calcFormat(str) {
+  // Yazılırken: binlik ayraçlı tam kısım + olduğu gibi ondalık kısım (iOS gibi)
+  if (C.error) return 'Hata';
+  const neg = str.startsWith('-');
+  const [i, d] = (neg ? str.slice(1) : str).split('.');
+  const int = Number(i || '0').toLocaleString('tr-TR', { maximumFractionDigits: 0 });
+  return (neg ? '−' : '') + int + (d !== undefined ? ',' + d : '');
+}
+function calcResult(v) {
+  if (!isFinite(v)) { C.error = true; return '0'; }
+  if (Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-9 && v !== 0)) return v.toExponential(6).replace(/\.?0+e/, 'e');
+  return String(Math.round(v * 1e10) / 1e10);
+}
+function calcShow() {
+  const disp = $('calc-disp');
+  const txt = C.error ? 'Hata' : C.cur.includes('e') ? C.cur.replace('.', ',') : calcFormat(C.cur);
+  disp.textContent = txt;
+  // Uzun sayılarda yazıyı küçült (iOS gibi)
+  const len = txt.length;
+  disp.style.fontSize = (len <= 7 ? 56 : len <= 9 ? 46 : len <= 11 ? 38 : len <= 14 ? 30 : 24) + 'px';
+  const expr = C.tokens.map((t, k) => (k % 2 ? ` ${OP_SYM[t]} ` : calcFormat(t))).join('');
+  // Kutu sağdan taşar (uzun ifadede baş kısım "…" olur), metnin kendisi soldan sağa kalır
+  const ex = $('calc-expr');
+  if (!ex.firstChild || ex.firstChild.nodeName !== 'BDI') ex.innerHTML = '<bdi dir="ltr"></bdi>';
+  ex.firstChild.textContent = C.done && C.last ? C.lastExpr : expr;
+  // Seçili işlem tuşu beyaz; giriş varsa AC yerine C
+  const pending = C.fresh && C.tokens.length ? C.tokens[C.tokens.length - 1] : null;
+  document.querySelectorAll('.k.op').forEach((b) => b.classList.toggle('sel', b.dataset.k === pending));
+  $('k-clear').textContent = C.cur !== '0' || C.error ? 'C' : 'AC';
+}
+function calcPress(k) {
+  if (C.error && k !== 'clear') { C.error = false; C.cur = '0'; C.tokens = []; }
+  if (/^[0-9]$/.test(k) || k === '.') {
+    if (C.fresh || C.done) { C.cur = '0'; C.fresh = false; if (C.done) { C.tokens = []; C.done = false; } }
+    if (k === '.') { if (!C.cur.includes('.')) C.cur += '.'; }
+    else if (C.cur.replace(/[-.]/g, '').length < 15) C.cur = C.cur === '0' ? k : C.cur === '-0' ? '-' + k : C.cur + k;
+  } else if (OP_SYM[k]) {
+    if (C.fresh && C.tokens.length) C.tokens[C.tokens.length - 1] = k; // işlemi değiştir
+    else { C.tokens.push(C.cur, k); }
+    C.fresh = true; C.done = false;
+  } else if (k === '=') {
+    let expr;
+    if (C.done && C.last) { expr = `${C.cur}${C.last[0]}${C.last[1]}`; C.lastExpr = `${calcFormat(C.cur)} ${OP_SYM[C.last[0]]} ${calcFormat(C.last[1])} =`; }
+    else if (C.tokens.length) {
+      const toks = C.fresh ? C.tokens.slice(0, -1) : [...C.tokens, C.cur];
+      if (!C.fresh) C.last = [C.tokens[C.tokens.length - 1], C.cur];
+      expr = toks.join('');
+      C.lastExpr = toks.map((t, i) => (i % 2 ? ` ${OP_SYM[t]} ` : calcFormat(t))).join('') + ' =';
+    } else return calcShow();
+    try { C.cur = calcResult(calcEval(expr.replace(/--/g, '+'))); } catch { C.error = true; C.cur = '0'; }
+    C.tokens = []; C.fresh = false; C.done = true;
+  } else if (k === 'clear') {
+    if (C.cur !== '0' && !C.error && !C.done) C.cur = '0';            // C: sadece girişi sil
+    else { C.cur = '0'; C.tokens = []; C.done = false; C.fresh = false; C.last = null; C.error = false; } // AC
+  } else if (k === 'neg') {
+    if (C.fresh) { C.cur = '0'; C.fresh = false; }
+    C.cur = C.cur.startsWith('-') ? C.cur.slice(1) : '-' + C.cur;
+  } else if (k === 'pct') {
+    // iOS: "125 + 20%" → 20, 125'in %20'si olur (25); × ve ÷ ile sadece /100
+    const op = C.tokens.length && !C.fresh ? C.tokens[C.tokens.length - 1] : null;
+    let v = calcNum(C.cur) / 100;
+    if (op === '+' || op === '-') {
+      try { v *= calcEval(C.tokens.slice(0, -1).join('').replace(/--/g, '+')); } catch { /* yoksay */ }
+    }
+    C.cur = calcResult(v); C.fresh = false;
+  } else if (k === 'back') {
+    if (!C.fresh && !C.done) C.cur = C.cur.length > 1 && C.cur !== '-0' ? C.cur.slice(0, -1).replace(/^-$/, '0') : '0';
   }
+  calcShow();
+}
+document.querySelectorAll('.calc-keys .k').forEach((b) => (b.onclick = () => { calcPress(b.dataset.k); $('calc-pad').focus(); }));
+$('calc-pad').addEventListener('keydown', (e) => {
+  const map = { Enter: '=', '=': '=', Escape: null, Backspace: 'back', Delete: 'clear', ',': '.', '.': '.', '%': 'pct', x: '*', X: '*' };
+  let k = e.key in map ? map[e.key] : e.key;
+  if (k === null) return; // Esc: genel kapatma işleyicisine bırak
+  if (/^[0-9]$/.test(k) || OP_SYM[k] || ['=', 'back', 'clear', '.', 'pct'].includes(k)) { e.preventDefault(); calcPress(k); }
 });
-$('calc-in').addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
-  try {
-    const v = calcEval($('calc-in').value);
-    if (v == null) return;
-    const res = String(Math.round(v * 1e10) / 1e10).replace('.', ',');
-    bridge.tool('copy', res);
-    calcHist.unshift(`${$('calc-in').value} = ${fmtNum(v)}`);
-    calcHist.length = Math.min(calcHist.length, 4);
-    $('calc-hist').innerHTML = calcHist.map((h) => `<div></div>`).join('');
-    [...$('calc-hist').children].forEach((el, k) => (el.textContent = calcHist[k]));
-    $('calc-out').textContent = '✓ Kopyalandı: ' + fmtNum(v);
-    $('calc-in').select();
-    render();
-  } catch { /* geçersiz */ }
-});
+$('calc-disp').onclick = () => {
+  if (C.error) return;
+  bridge.tool('copy', C.cur.replace('.', ','));
+  const tip = $('calc-tip');
+  tip.textContent = '✓ Kopyalandı';
+  clearTimeout(tip._t);
+  tip._t = setTimeout(() => (tip.textContent = ''), 1400);
+};
+calcShow();
 
 // ---------- Notlar ----------
 let notesTimer = null;
