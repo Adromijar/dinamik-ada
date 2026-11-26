@@ -102,8 +102,9 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
-  // Şeffaf alan tıklamaları alttaki pencerelere geçsin; fare hareketleri yine de gelsin
-  win.setIgnoreMouseEvents(true, { forward: true });
+  // Şeffaf alan tıklamaları alttaki pencerelere geçsin. Fare adanın üstüne gelince
+  // pointerPoll() tıklamaları açar (Windows'un fare iletimine güvenmiyoruz: odak değişince duruyor).
+  win.setIgnoreMouseEvents(true);
   placeOn(screen.getPrimaryDisplay());
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.on('did-finish-load', () => {
@@ -120,7 +121,41 @@ function createWindow() {
       win.setFocusable(false);
       send('blur');
     }
+    // Alt+Tab vb. sonrası her zaman en üstte kalsın ve tıklama durumu imleçle yeniden eşlensin
+    win.setAlwaysOnTop(true, 'screen-saver');
+    forcePointerSync = true;
   });
+}
+
+// ---------- Fare algılama (yoklama) ----------
+// Arayüz, adanın (ve kabarcığın) pencere içindeki dikdörtgenlerini gönderir.
+// İmleç bunların içindeyse pencere tıklanabilir olur, değilse tıklamalar alttaki uygulamalara geçer.
+let hitRects = [];
+let forcePointerSync = false;
+ipcMain.on('hit', (_e, rects) => {
+  if (Array.isArray(rects)) hitRects = rects.filter((r) => r && isFinite(r.x) && isFinite(r.y) && isFinite(r.w) && isFinite(r.h));
+});
+function pointerPoll() {
+  if (!win || win.isDestroyed() || !win.isVisible()) {
+    if (interactive) setInteractive(false);
+    return;
+  }
+  const p = screen.getCursorScreenPoint();
+  const b = win.getBounds();
+  const x = p.x - b.x, y = p.y - b.y;
+  const pad = interactive ? 6 : 2; // kenarda titremesin
+  const inside = hitRects.some((r) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad);
+  if (inside !== interactive || forcePointerSync) {
+    forcePointerSync = false;
+    setInteractive(inside);
+  }
+}
+function setInteractive(on) {
+  if (process.env.ADA_DEBUG) console.log('[pointer]', on ? 'adanın üstünde' : 'dışarıda');
+  interactive = on;
+  win.setIgnoreMouseEvents(!on);
+  send('pointer', on);
+  if (!on) updatePresence();
 }
 
 // Adanın bulunduğu ekran ve pencere konumu (cam efekti duvar kâğıdını hizalamak için)
@@ -459,15 +494,8 @@ ipcMain.on('volume', (_e, v) => {
   if (v === 'mute') helperCommand('mute');
   else if (typeof v === 'number' && isFinite(v)) helperCommand('vol ' + Math.max(0, Math.min(1, v)).toFixed(3));
 });
-ipcMain.on('interactive', (_e, on) => {
-  if (!win) return;
-  interactive = !!on;
-  if (on) win.setIgnoreMouseEvents(false);
-  else {
-    win.setIgnoreMouseEvents(true, { forward: true });
-    updatePresence();
-  }
-});
+// Eski arayüz sürümleriyle uyumluluk: artık fare durumu pointerPoll() ile belirleniyor
+ipcMain.on('interactive', () => {});
 ipcMain.on('open-settings', () => openSettings());
 
 // ---------- Hava durumu (Open-Meteo, anahtar gerektirmez) ----------
@@ -844,6 +872,7 @@ app.whenReady().then(() => {
   setInterval(refreshWeather, 15 * 60e3);
   setInterval(refreshCalendar, 10 * 60e3);
   setInterval(sampleStats, 2000);
+  setInterval(pointerPoll, 40); // ~25 kez/sn, çok ucuz (tek bir imleç konumu okuması)
   setInterval(pollClipboard, 1200);
   setInterval(() => sendWallpaper(false), 30000); // duvar kâğıdı değişti mi?
   Promise.resolve().then(() => clipboard.readText()).then((t) => (lastClip = String(t || ''))).catch(() => {});

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('ada', {
   onClipboard: (cb) => ipcRenderer.on('clipboard', (_e, list) => cb(list)),
   onBlur: (cb) => ipcRenderer.on('blur', () => cb()),
   onCollapse: (cb) => ipcRenderer.on('collapse', () => cb()),
+  onPointer: (cb) => ipcRenderer.on('pointer', (_e, inside) => cb(inside)),
+  setHitRects: (rects) => ipcRenderer.send('hit', rects),
   tool: (name, arg) => ipcRenderer.send('tool', name, arg),
   toolGet: (name) => ipcRenderer.invoke('tool:get', name),
   media: (cmd) => ipcRenderer.send('media', cmd),

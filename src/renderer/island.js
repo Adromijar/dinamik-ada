@@ -167,12 +167,13 @@ function syncGlass() {
     g.style.top = -(S.geo.dy + r.top) + 'px';
   }
 }
+// Boyut animasyonu süresince her karede: cam hizası + tıklama alanı güncellemesi
 function followGlass() {
-  if (!document.body.classList.contains('glass-on')) return;
   glassUntil = performance.now() + 700;
   if (glassRaf) return;
   const step = () => {
     syncGlass();
+    sendHits();
     glassRaf = performance.now() < glassUntil ? requestAnimationFrame(step) : 0;
   };
   glassRaf = requestAnimationFrame(step);
@@ -254,24 +255,37 @@ function setHover(on) {
     render();
   }, on ? 140 : 420);
 }
+// Fare algılama: Electron'da ana süreç imleci yoklar ve "pointer" olayı gönderir
+// (Alt+Tab sonrası bile güvenilir). Tarayıcı demosunda fare hareketleri kullanılır.
 let pointerInside = false;
-function pointerCheck(e) {
-  const inside = [island, bubble].some((el) => {
-    if (el === bubble && !el.classList.contains('show')) return false;
-    const b = el.getBoundingClientRect();
-    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
-  });
-  if (inside !== pointerInside) {
-    pointerInside = inside;
-    document.body.classList.toggle('hot', inside || S.pinned);
-    bridge.setInteractive(inside);
-    setHover(inside);
-  }
+function onPointer(inside) {
+  if (inside === pointerInside) return;
+  pointerInside = inside;
+  document.body.classList.toggle('hot', inside || S.pinned);
+  setHover(inside);
 }
-document.addEventListener('mousemove', pointerCheck);
-document.addEventListener('mouseleave', () => {
-  if (pointerInside) { pointerInside = false; document.body.classList.toggle('hot', S.pinned); bridge.setInteractive(false); setHover(false); }
-});
+// Adanın ve kabarcığın pencere içindeki dikdörtgenleri (ana süreç bunlara göre tıklamayı açar)
+let lastHits = '';
+function sendHits() {
+  if (!bridge.setHitRects) return;
+  const rects = [island, bubble]
+    .filter((el) => el === island || el.classList.contains('show'))
+    .map((el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; });
+  const key = JSON.stringify(rects);
+  if (key !== lastHits) { lastHits = key; bridge.setHitRects(rects); }
+}
+if (bridge.onPointer) {
+  bridge.onPointer(onPointer);
+} else {
+  document.addEventListener('mousemove', (e) => {
+    onPointer([island, bubble].some((el) => {
+      if (el === bubble && !el.classList.contains('show')) return false;
+      const b = el.getBoundingClientRect();
+      return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+    }));
+  });
+  document.addEventListener('mouseleave', () => onPointer(false));
+}
 island.addEventListener('click', (e) => {
   if (current === 'notif') { dismissNotif(); e.stopPropagation(); }
 });
