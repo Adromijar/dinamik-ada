@@ -54,7 +54,7 @@ const S = {
   timer: { total: 0, endAt: 0, remaining: 0, running: false },
   visible: true, weather: null, calendar: null, fired: new Set(),
   stats: null, clips: [],
-  cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', tint: 30, showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
+  cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', tint: 30, grad1: '#5e5ce6', grad2: '#bf5af2', customTools: [], showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
   geo: { dx: 0, dy: 0, dw: 1920, dh: 1080 },
   wallAccent: null,
 };
@@ -209,8 +209,12 @@ function applyLook() {
   root.setProperty('--tint', ((c.tint ?? 30) / 100).toFixed(2));
   const glassOn = c.appearance === 'glass' && !!S.wallBlur;
   document.body.classList.toggle('glass-on', glassOn);
+  for (const st of ['gradient', 'fade']) document.body.classList.toggle('style-' + st, c.appearance === st);
+  root.setProperty('--g1', c.grad1 || '#5e5ce6');
+  root.setProperty('--g2', c.grad2 || '#bf5af2');
   if (glassOn) for (const gl of document.querySelectorAll('.glass')) gl.style.backgroundImage = `url(${S.wallBlur})`;
-  const ui = c.accent !== 'auto' ? c.accent : S.wallAccent ? `rgb(${S.wallAccent.join(',')})` : '#0a84ff';
+  // Otomatik vurgu: gradyan temasında gradyanın ilk rengi, değilse duvar kâğıdından
+  const ui = c.accent !== 'auto' ? c.accent : c.appearance === 'gradient' ? (c.grad1 || '#5e5ce6') : S.wallAccent ? `rgb(${S.wallAccent.join(',')})` : '#0a84ff';
   root.setProperty('--ui', ui);
   render();
 }
@@ -336,18 +340,21 @@ const TOOLS = {
 function renderTools() {
   const box = $('x-tools');
   box.innerHTML = '';
-  const keys = [...S.cfg.tools, 'settings'];
-  box.style.setProperty('--cols', Math.max(5, keys.length));
+  const custom = (S.cfg.customTools || []).map((c) => ({ key: 'c:' + c.id, label: c.name, emoji: c.icon, title: c.name, run: () => bridge.tool('open', c.id) }));
+  const keys = [...S.cfg.tools, ...custom.map((c) => c.key), 'settings'];
+  box.style.setProperty('--cols', Math.min(9, Math.max(5, keys.length)));
   for (const key of keys) {
     const t = key === 'settings'
       ? { label: 'Ayarlar', icon: 'gear', title: 'Ayarlar', run: () => bridge.openSettings() }
-      : TOOLS[key];
+      : key.startsWith('c:') ? custom.find((c) => c.key === key) : TOOLS[key];
     if (!t) continue;
     const b = document.createElement('button');
     b.className = 'tile';
     b.dataset.tool = key;
     b.title = t.title;
-    b.innerHTML = `<span class="t-ic">${ICON[t.icon]}</span><span class="t-lb">${t.label}</span>`;
+    b.innerHTML = t.emoji ? '<span class="t-ic emoji"></span><span class="t-lb"></span>' : `<span class="t-ic">${ICON[t.icon]}</span><span class="t-lb"></span>`;
+    if (t.emoji) b.querySelector('.t-ic').textContent = t.emoji;
+    b.querySelector('.t-lb').textContent = t.label;
     b.onclick = t.run;
     box.appendChild(b);
   }
@@ -919,7 +926,7 @@ bridge.onTimer((min) => timerStart(min));
 bridge.onWeather(onWeather);
 bridge.onCalendar(onCalendar);
 bridge.onConfig((c) => {
-  const toolsChanged = JSON.stringify(c.tools) !== JSON.stringify(S.cfg.tools);
+  const toolsChanged = JSON.stringify([c.tools, c.customTools]) !== JSON.stringify([S.cfg.tools, S.cfg.customTools]);
   S.cfg = { ...S.cfg, ...c };
   if (toolsChanged) renderTools(); else updateTiles();
   $('x-stats').hidden = false;

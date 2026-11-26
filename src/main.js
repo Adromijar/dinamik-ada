@@ -1,5 +1,5 @@
 // Dinamik Ada — Electron ana süreci
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, clipboard, powerSaveBlocker, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, clipboard, powerSaveBlocker, desktopCapturer, dialog } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -36,11 +36,14 @@ const DEFAULTS = {
   icsUrls: [],         // iCal (.ics) takvim adresleri
   reminderMin: 10,     // etkinlikten kaç dk önce hatırlat
   hideOn: 'maximized', // 'maximized' = büyütülmüş veya tam ekran pencere; 'fullscreen' = sadece tam ekran
-  appearance: 'glass', // 'glass' = bulanık duvar kâğıdı; 'solid' = düz siyah
+  appearance: 'glass', // 'glass' = bulanık duvar kâğıdı; 'solid' = düz; 'gradient' = iki renkli geçiş; 'fade' = soldan solan renk
   idleAlpha: 45,       // fare uzaktayken koyuluk (%)
   hoverAlpha: 70,      // fare üzerindeyken koyuluk (%)
   accent: 'auto',      // 'auto' = duvar kâğıdından; ya da '#rrggbb'
   tint: 30,            // adanın arka planı vurgu rengine ne kadar boyansın (%)
+  grad1: '#5e5ce6',    // gradyan başlangıç rengi
+  grad2: '#bf5af2',    // gradyan bitiş rengi
+  customTools: [],     // [{id, name, icon, target}] kullanıcının eklediği kısayollar
   showStats: true,     // boştaki adada CPU / RAM göster
   tools: ALL_TOOLS.slice(),
 };
@@ -52,6 +55,9 @@ function configPayload() {
     hoverAlpha: settings.hoverAlpha,
     accent: settings.accent,
     tint: settings.tint,
+    grad1: settings.grad1,
+    grad2: settings.grad2,
+    customTools: settings.customTools.map(({ id, name, icon }) => ({ id, name, icon })),
     showStats: settings.showStats,
     tools: settings.tools,
     awake: !!awakeId,
@@ -247,6 +253,11 @@ ipcMain.on('tool', (_e, name, arg) => {
         try { fs.writeFileSync(NOTES_FILE(), arg.slice(0, 200000)); } catch (e) { console.warn('[notes]', e.message); }
       }
       break;
+    case 'open': {
+      const t = settings.customTools.find((x) => x.id === arg);
+      if (t) openTarget(t.target);
+      break;
+    }
     case 'focus':
       // Metin girişi için pencereye geçici olarak odak ver
       if (arg) { win.setFocusable(true); win.focus(); }
@@ -262,6 +273,7 @@ ipcMain.handle('tool:get', (_e, name) => {
 
 // ---------- Renk seçici ----------
 let pickerWins = [];
+let pickerTimeout = null;
 async function openColorPicker() {
   if (pickerWins.length) return;
   const displays = screen.getAllDisplays();
@@ -276,6 +288,13 @@ async function openColorPicker() {
     console.warn('[picker]', e.message);
   }
   if (wasVisible) { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
+  if (!sources.length) {
+    send('notify', { title: 'Renk seçici açılamadı', body: 'Ekran görüntüsü alınamadı.', icon: 'info', color: '#ff453a', duration: 4000 });
+    return;
+  }
+  const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  clearTimeout(pickerTimeout);
+  pickerTimeout = setTimeout(closePickers, 30000); // unutulursa kendiliğinden kapansın
   for (const d of displays) {
     const src = sources.find((s) => String(s.display_id) === String(d.id)) || (displays.length === 1 ? sources[0] : null);
     if (!src) continue;
@@ -296,9 +315,10 @@ async function openColorPicker() {
     pw.loadFile(path.join(__dirname, 'renderer', 'picker.html'));
     const shot = src.thumbnail.toDataURL();
     pw.webContents.once('did-finish-load', () => {
-      pw.webContents.send('picker:image', shot);
-      pw.show();
-      pw.focus();
+      pw.webContents.send('picker:image', shot, d.id === cursorDisplay.id);
+      pw.showInactive();
+      // İmlecin olduğu ekrandaki seçiciyi öne getir ki Esc tuşu çalışsın
+      if (d.id === cursorDisplay.id) bringToFront(pw, true);
     });
     pw.on('closed', () => {
       pickerWins = pickerWins.filter((w) => w !== pw);
@@ -307,6 +327,7 @@ async function openColorPicker() {
   }
 }
 function closePickers() {
+  clearTimeout(pickerTimeout);
   for (const w of pickerWins.slice()) if (!w.isDestroyed()) w.close();
   pickerWins = [];
 }
@@ -544,7 +565,7 @@ async function refreshCalendar() {
 // ---------- Ayarlar penceresi ----------
 // Ada odak almayan bir pencere olduğu için Windows, ondan açılan pencereyi bazen öne getirmez
 // (odak çalma koruması) ve ayarlar diğer pencerelerin arkasında kalır. Kısa süreliğine en üste alıp öne zorla.
-function bringToFront(w) {
+function bringToFront(w, keepOnTop = false) {
   if (!w || w.isDestroyed()) return;
   if (w.isMinimized()) w.restore();
   w.setAlwaysOnTop(true, 'floating');
@@ -552,7 +573,8 @@ function bringToFront(w) {
   w.moveTop();
   w.focus();
   w.webContents.focus();
-  setTimeout(() => { if (!w.isDestroyed()) w.setAlwaysOnTop(false); }, 400);
+  if (keepOnTop) w.setAlwaysOnTop(true, 'screen-saver');
+  else setTimeout(() => { if (!w.isDestroyed()) w.setAlwaysOnTop(false); }, 400);
 }
 // Ayarlar penceresini adanın bulunduğu ekranın ortasına koy
 function centerOnIslandDisplay(w) {
@@ -591,10 +613,38 @@ function openSettings() {
   send('collapse'); // genişlemiş ada ayar penceresinin üstünü kapatmasın
 }
 
+const APPEARANCES = ['glass', 'solid', 'gradient', 'fade'];
+const HEX = /^#[0-9a-f]{6}$/i;
+function cleanCustomTools(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 12).map((t, i) => ({
+    id: String(t.id || 'c' + Date.now().toString(36) + i).replace(/[^\w-]/g, '').slice(0, 24),
+    name: String(t.name || 'Kısayol').slice(0, 16),
+    icon: Array.from(String(t.icon || '⭐')).slice(0, 2).join(''),
+    target: String(t.target || '').trim().slice(0, 1000),
+  })).filter((t) => t.target);
+}
+// Özel kısayolu aç: web adresi / uygulama protokolü ya da dosya, klasör, program yolu
+function openTarget(target) {
+  if (/^(https?|mailto|ms-[\w-]+|steam|spotify|discord):/i.test(target)) return shell.openExternal(target);
+  return shell.openPath(target).then((err) => {
+    if (err) send('notify', { title: 'Açılamadı', body: `${target}: ${err}`, icon: 'info', color: '#ff453a', duration: 5000 });
+  });
+}
+ipcMain.handle('settings:browse', async (_e, kind) => {
+  const r = await dialog.showOpenDialog(settingsWin || undefined, {
+    title: kind === 'folder' ? 'Klasör seç' : 'Program veya dosya seç',
+    properties: [kind === 'folder' ? 'openDirectory' : 'openFile'],
+    filters: kind === 'folder' ? undefined : [{ name: 'Programlar ve kısayollar', extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] }, { name: 'Tüm dosyalar', extensions: ['*'] }],
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
+
 // Ayarlar penceresinden canlı önizleme (kaydetmeden adaya uygula)
 ipcMain.on('settings:preview', (_e, p) => {
   const look = {};
-  if (p.appearance === 'glass' || p.appearance === 'solid') look.appearance = p.appearance;
+  if (APPEARANCES.includes(p.appearance)) look.appearance = p.appearance;
+  for (const k of ['grad1', 'grad2']) if (HEX.test(p[k])) look[k] = p[k];
   for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
   if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
   send('config', { ...configPayload(), ...look });
@@ -605,7 +655,10 @@ ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), a
 ipcMain.handle('settings:save', async (_e, s) => {
   const result = { ok: true };
   // Görünüm ve genel ayarlar (anında uygulanır)
-  settings.appearance = s.appearance === 'solid' ? 'solid' : 'glass';
+  settings.appearance = APPEARANCES.includes(s.appearance) ? s.appearance : 'glass';
+  if (HEX.test(s.grad1)) settings.grad1 = s.grad1;
+  if (HEX.test(s.grad2)) settings.grad2 = s.grad2;
+  settings.customTools = cleanCustomTools(s.customTools);
   settings.idleAlpha = Math.max(10, Math.min(100, Math.round(Number(s.idleAlpha) || 45)));
   settings.hoverAlpha = Math.max(10, Math.min(100, Math.round(Number(s.hoverAlpha) || 70)));
   settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';

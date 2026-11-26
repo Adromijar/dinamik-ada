@@ -60,7 +60,28 @@
     .seg input:checked + .opt { border-color: var(--accent); background: rgba(10,132,255,.08); }
     .seg .pv { height: 26px; border-radius: 13px; margin: 2px auto 10px; width: 80%; }
     .pv.glass { background: linear-gradient(120deg, rgba(60,80,140,.9), rgba(140,70,150,.9) 55%, rgba(220,110,60,.9)); box-shadow: inset 0 0 0 100px rgba(0,0,0,.45); }
-    .pv.solid { background: #000; box-shadow: inset 0 0 0 1px #333; }
+    .pv.solid { background: linear-gradient(rgba(10,132,255,.3), rgba(10,132,255,.3)), #000; box-shadow: inset 0 0 0 1px #333; }
+    .pv.gradient { background: linear-gradient(120deg, var(--pg1, #5e5ce6), var(--pg2, #bf5af2)); }
+    .pv.fade { background: linear-gradient(90deg, rgba(10,132,255,.85), rgba(10,132,255,.2) 50%, rgba(10,132,255,0) 90%), #000; box-shadow: inset 0 0 0 1px #333; }
+    .seg .opt { padding: 10px 8px; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; max-width: 330px; }
+    .presets button { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+    .presets button i { width: 46px; height: 20px; border-radius: 10px; display: block; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+    .presets button.on i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+    .presets input[type=color] { width: 30px; height: 24px; border: 0; padding: 0; background: none; cursor: pointer; }
+    .ctool { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: #141416; margin-top: 8px; }
+    .ctool .ti { width: 30px; height: 30px; border-radius: 9px; background: #2a2a2e; display: flex; align-items: center; justify-content: center; font-size: 16px; flex: none; }
+    .ctool .tl { flex: 1; min-width: 0; }
+    .ctool .tl b { display: block; font-size: 12.5px; }
+    .ctool .tl span { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .xbtn { all: unset; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+    .xbtn:hover { background: rgba(255,69,58,.15); color: var(--err); }
+    .addform { display: grid; grid-template-columns: 64px 1fr; gap: 8px; margin-top: 10px; }
+    .addform .full { grid-column: 1 / -1; display: flex; gap: 8px; }
+    .addform input { min-width: 0; }
+    .btn2 { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; background: #2c2c2e; white-space: nowrap; }
+    .btn2:hover { background: #3a3a3e; }
+    .btn2.primary { background: var(--accent); color: #fff; font-weight: 600; }
     .colors { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .colors button { all: unset; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
     .colors button.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
@@ -127,9 +148,16 @@
           <div class="stack">
             <label class="title">Stil</label>
             <div class="seg">
-              <label><input type="radio" name="appearance" value="glass"><div class="opt"><div class="pv glass"></div>Cam<div class="hint">Duvar kâğıdının bulanık hâli</div></div></label>
-              <label><input type="radio" name="appearance" value="solid"><div class="opt"><div class="pv solid"></div>Düz siyah<div class="hint">Klasik ada</div></div></label>
+              <label><input type="radio" name="appearance" value="glass"><div class="opt"><div class="pv glass"></div>Cam<div class="hint">Bulanık duvar kâğıdı</div></div></label>
+              <label><input type="radio" name="appearance" value="solid"><div class="opt"><div class="pv solid"></div>Düz<div class="hint">Siyah + ton</div></div></label>
+              <label><input type="radio" name="appearance" value="gradient"><div class="opt"><div class="pv gradient" id="pvGrad"></div>Gradyan<div class="hint">İki renk geçişi</div></div></label>
+              <label><input type="radio" name="appearance" value="fade"><div class="opt"><div class="pv fade"></div>Solma<div class="hint">Soldan solan renk</div></div></label>
             </div>
+            <div class="hint" id="glassHint">Cam stili duvar kâğıdınızı bulanıklaştırır; duvar kâğıdı koyuysa ada da koyu görünür.</div>
+          </div>
+          <div class="row" id="gradRow">
+            <div class="lbl"><b>Gradyan renkleri</b><span>Hazır paletlerden seçin ya da iki rengi kendiniz belirleyin</span></div>
+            <div class="presets" id="presets"></div>
           </div>
           <div class="row">
             <div class="lbl"><b>Koyuluk (fare uzaktayken)</b></div>
@@ -165,6 +193,24 @@
         <h1>Araçlar</h1>
         <div class="sub">Genişletilmiş adada görünecek kutucuklar</div>
         <div class="card"><div class="tools" id="tools"></div></div>
+        <div class="card">
+          <div class="stack">
+            <label class="title">Kendi kısayollarınız</label>
+            <div class="hint" style="margin-top:0">Adaya program, klasör, dosya veya web sitesi kutucuğu ekleyin (en fazla 12).</div>
+            <div id="ctools"></div>
+            <div class="addform">
+              <input type="text" id="cIcon" placeholder="⭐" maxlength="4" title="Simge (emoji)">
+              <input type="text" id="cName" placeholder="Ad (ör. Steam)" maxlength="16">
+              <div class="full">
+                <input type="text" id="cTarget" placeholder="https://… ya da program, dosya veya klasör yolu" style="flex:1">
+                <button class="btn2" id="cFile">Dosya…</button>
+                <button class="btn2" id="cFolder">Klasör…</button>
+                <button class="btn2 primary" id="cAdd">Ekle</button>
+              </div>
+            </div>
+            <div class="status" id="cStatus"></div>
+          </div>
+        </div>
         <div class="hint">Pano geçmişi yalnızca bellekte tutulur, uygulama kapanınca silinir. Notlar <code>%APPDATA%\dinamik-ada\notlar.md</code> dosyasına kaydedilir.</div>
       </section>
 
@@ -233,6 +279,12 @@
       notes: ['📝', 'Notlar', 'Otomatik kaydedilen not'],
     };
     let accent = 'auto';
+    let grad = ['#5e5ce6', '#bf5af2'];
+    let customTools = [];
+    const PRESETS = [
+      ['Gece', '#5e5ce6', '#bf5af2'], ['Gün batımı', '#ff9f0a', '#ff375f'], ['Okyanus', '#0a84ff', '#30d0c6'],
+      ['Orman', '#30d158', '#0d6b45'], ['Aurora', '#64d2ff', '#bf5af2'], ['Ateş', '#ff453a', '#ffd60a'], ['Gül', '#ff6fa8', '#8e5cff'],
+    ];
 
     document.querySelectorAll('nav button[data-sec]').forEach((b) => b.onclick = () => {
       document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
@@ -245,11 +297,89 @@
       hoverAlpha: +$('hoverAlpha').value,
       tint: +$('tint').value,
       accent,
+      grad1: grad[0],
+      grad2: grad[1],
     });
     let loaded = false;
     const preview = () => { if (loaded) settingsApi.preview(look()); };
     const bindRange = (id) => { const r = $(id), o = $(id + 'V'); const f = () => { o.textContent = '%' + r.value; preview(); }; r.oninput = f; f(); };
-    document.querySelectorAll('input[name=appearance]').forEach((x) => (x.onchange = preview));
+    function syncStyleRows() {
+      const ap = document.querySelector('input[name=appearance]:checked')?.value;
+      $('gradRow').style.display = ap === 'gradient' ? '' : 'none';
+      $('glassHint').style.display = ap === 'glass' ? '' : 'none';
+    }
+    document.querySelectorAll('input[name=appearance]').forEach((x) => (x.onchange = () => { syncStyleRows(); preview(); }));
+    function renderPresets() {
+      const box = $('presets');
+      box.innerHTML = '';
+      for (const [name, a, b] of PRESETS) {
+        const btn = document.createElement('button');
+        btn.className = a === grad[0] && b === grad[1] ? 'on' : '';
+        btn.innerHTML = `<i style="background:linear-gradient(120deg,${a},${b})"></i>${name}`;
+        btn.onclick = () => setGrad(a, b);
+        box.appendChild(btn);
+      }
+      for (const k of [0, 1]) {
+        const inp = document.createElement('input');
+        inp.type = 'color'; inp.value = grad[k]; inp.title = k ? 'Bitiş rengi' : 'Başlangıç rengi';
+        inp.oninput = () => { const g = grad.slice(); g[k] = inp.value; setGrad(g[0], g[1], true); };
+        box.appendChild(inp);
+      }
+    }
+    function setGrad(a, b, keepInputs) {
+      grad = [a, b];
+      $('pvGrad').style.setProperty('--pg1', a);
+      $('pvGrad').style.setProperty('--pg2', b);
+      if (!keepInputs) renderPresets();
+      else document.querySelectorAll('#presets button').forEach((x, i) => x.classList.toggle('on', PRESETS[i][1] === a && PRESETS[i][2] === b));
+      preview();
+    }
+    // --- Özel kısayollar
+    const baseName = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+    function renderCustom() {
+      const box = $('ctools');
+      box.innerHTML = '';
+      customTools.forEach((t, i) => {
+        const row = document.createElement('div');
+        row.className = 'ctool';
+        row.innerHTML = '<div class="ti"></div><div class="tl"><b></b><span></span></div><button class="xbtn" title="Kaldır">✕</button>';
+        row.querySelector('.ti').textContent = t.icon;
+        row.querySelector('b').textContent = t.name;
+        row.querySelector('span').textContent = t.target;
+        row.querySelector('.xbtn').onclick = () => { customTools.splice(i, 1); renderCustom(); };
+        box.appendChild(row);
+      });
+    }
+    $('cFile').onclick = async () => {
+      const p = await settingsApi.browse('file');
+      if (!p) return;
+      $('cTarget').value = p;
+      if (!$('cName').value) $('cName').value = baseName(p).replace(/\.(exe|lnk|url|bat|cmd)$/i, '').slice(0, 16);
+    };
+    $('cFolder').onclick = async () => {
+      const p = await settingsApi.browse('folder');
+      if (!p) return;
+      $('cTarget').value = p;
+      if (!$('cName').value) $('cName').value = baseName(p).slice(0, 16);
+      if (!$('cIcon').value) $('cIcon').value = '📁';
+    };
+    $('cAdd').onclick = () => {
+      const target = $('cTarget').value.trim();
+      if (!target) { $('cStatus').innerHTML = '<span class="err">Hedef boş olamaz</span>'; return; }
+      if (customTools.length >= 12) { $('cStatus').innerHTML = '<span class="err">En fazla 12 kısayol</span>'; return; }
+      const isWeb = /^https?:/i.test(target);
+      let webName = 'Site';
+      if (isWeb) { try { webName = new URL(target).hostname.replace(/^www\./, '').split('.')[0]; } catch {} }
+      customTools.push({
+        id: 'c' + Date.now().toString(36),
+        icon: $('cIcon').value.trim() || (isWeb ? '🌐' : '⭐'),
+        name: ($('cName').value.trim() || (isWeb ? webName : baseName(target))).slice(0, 16),
+        target,
+      });
+      $('cIcon').value = $('cName').value = $('cTarget').value = '';
+      $('cStatus').innerHTML = '<span class="ok">Eklendi. Kaydet\'e basınca adada görünür.</span>';
+      renderCustom();
+    };
     function setAccent(c) {
       accent = c;
       preview();
@@ -269,6 +399,11 @@
       $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
       $('tint').value = s.tint ?? 30; bindRange('tint');
+      grad = [s.grad1 || '#5e5ce6', s.grad2 || '#bf5af2'];
+      setGrad(grad[0], grad[1]);
+      syncStyleRows();
+      customTools = (s.customTools || []).slice();
+      renderCustom();
       setAccent(s.accent || 'auto');
       const tools = $('tools');
       for (const t of s.allTools) {
@@ -294,6 +429,9 @@
         hoverAlpha: +$('hoverAlpha').value,
         tint: +$('tint').value,
         accent,
+        grad1: grad[0],
+        grad2: grad[1],
+        customTools,
         tools: [...document.querySelectorAll('[data-tool]')].filter((x) => x.checked).map((x) => x.dataset.tool),
         city: $('city').value,
         icsUrls: $('ics').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),

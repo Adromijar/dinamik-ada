@@ -8,33 +8,42 @@
     * { margin: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none; }
     canvas#shot { position: fixed; inset: 0; width: 100%; height: 100%; }
+    /* Donmuş ekran olduğu belli olsun: hafif karartma + kenarda renkli çerçeve */
+    #veil { position: fixed; inset: 0; pointer-events: none; background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 3px rgba(10, 132, 255, .9); }
     #loupe { position: fixed; width: 132px; height: 132px; border-radius: 50%; overflow: hidden; pointer-events: none;
       box-shadow: 0 0 0 3px #fff, 0 6px 24px rgba(0,0,0,.5); display: none; }
     #loupe canvas { width: 100%; height: 100%; image-rendering: pixelated; }
     #loupe::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%);
       box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
-    #label { position: fixed; padding: 5px 10px 5px 6px; border-radius: 14px; background: rgba(0,0,0,.8); color: #fff; pointer-events: none;
+    #label { position: fixed; padding: 5px 10px 5px 6px; border-radius: 14px; background: rgba(0,0,0,.85); color: #fff; pointer-events: none;
       font: 600 12px "Segoe UI Variable Text", "Segoe UI", sans-serif; display: none; align-items: center; gap: 6px; }
     #sw { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
-    #hint { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px;
-      background: rgba(0,0,0,.75); color: #fff; font: 12.5px "Segoe UI Variable Text", "Segoe UI", sans-serif; pointer-events: none; }
+    #hint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 9px 16px; border-radius: 18px;
+      background: rgba(10, 10, 12, .9); color: #fff; font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; pointer-events: none;
+      display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+    #hint b { font-weight: 600; }
+    #hint .k { padding: 1px 7px; border-radius: 5px; background: rgba(255,255,255,.14); font-size: 11.5px; }
+    #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff;
+      font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
   </style>
 </head>
 <body>
   <canvas id="shot"></canvas>
+  <div id="veil"></div>
+  <div id="wait">Ekran görüntüsü alınıyor…</div>
   <div id="loupe"><canvas id="zoom" width="11" height="11"></canvas></div>
   <div id="label"><span id="sw"></span><span id="hex"></span></div>
-  <div id="hint">Renk seçmek için tıklayın · Esc ile iptal</div>
+  <div id="hint">🎯 <b>Renk seçici</b> Bir noktaya tıklayın <span class="k">Esc</span> veya <span class="k">sağ tık</span> iptal</div>
   <script>
     const shot = document.getElementById('shot');
     const ctx = shot.getContext('2d', { willReadFrequently: true });
     const zoom = document.getElementById('zoom').getContext('2d');
     const loupe = document.getElementById('loupe');
     const label = document.getElementById('label');
-    let sx = 1, sy = 1, ready = false;
+    let sx = 1, sy = 1, ready = false, last = null;
     const hexOf = (r, g, b) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
 
-    picker.onImage((data) => {
+    picker.onImage((data, here) => {
       const img = new Image();
       img.onload = () => {
         shot.width = img.naturalWidth;
@@ -43,14 +52,20 @@
         sx = img.naturalWidth / innerWidth;
         sy = img.naturalHeight / innerHeight;
         ready = true;
+        document.getElementById('wait').remove();
+        // İmleç bu ekrandaysa büyüteci hemen göster
+        if (here) update({ clientX: innerWidth / 2, clientY: innerHeight / 2 });
+        if (last) update(last);
       };
+      img.onerror = () => picker.done(null);
       img.src = data;
     });
 
     function at(e) {
-      return { x: Math.min(shot.width - 1, Math.floor(e.clientX * sx)), y: Math.min(shot.height - 1, Math.floor(e.clientY * sy)) };
+      return { x: Math.max(0, Math.min(shot.width - 1, Math.floor(e.clientX * sx))), y: Math.max(0, Math.min(shot.height - 1, Math.floor(e.clientY * sy))) };
     }
-    addEventListener('mousemove', (e) => {
+    function update(e) {
+      last = { clientX: e.clientX, clientY: e.clientY };
       if (!ready) return;
       const p = at(e);
       zoom.imageSmoothingEnabled = false;
@@ -64,10 +79,11 @@
       const ly = e.clientY + 175 > innerHeight ? e.clientY - 175 : e.clientY + 18;
       loupe.style.left = lx + 'px'; loupe.style.top = ly + 'px'; loupe.style.display = 'block';
       label.style.left = lx + 'px'; label.style.top = ly + 140 + 'px'; label.style.display = 'flex';
-    });
+    }
+    addEventListener('mousemove', update);
     addEventListener('mousedown', (e) => {
-      if (!ready) return;
-      if (e.button !== 0) return picker.done(null);
+      // Görüntü yüklenmeden ya da sağ/orta tıkla: iptal (ekran asla kilitli kalmasın)
+      if (!ready || e.button !== 0) return picker.done(null);
       const p = at(e);
       const [r, g, b] = ctx.getImageData(p.x, p.y, 1, 1).data;
       picker.done(hexOf(r, g, b));

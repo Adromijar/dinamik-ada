@@ -22,6 +22,10 @@
 body.hot { --island-alpha: var(--hover-alpha); }
 /* body seviyesinde: fare üzerindeyken değişen koyuluğu kullansın */
 body { --island-bg: linear-gradient(rgb(from var(--ui) r g b / calc(var(--tint) * .85)), rgb(from var(--ui) r g b / calc(var(--tint) * .85))), rgb(0 0 0 / var(--island-alpha)); }
+/* Gradyan teması: iki renk arasında çapraz geçiş */
+body.style-gradient { --island-bg: linear-gradient(120deg, rgb(from var(--g1) r g b / calc(.32 + var(--island-alpha) * .6)), rgb(from var(--g2) r g b / calc(.32 + var(--island-alpha) * .6))), rgb(0 0 0 / calc(var(--island-alpha) * .55)); }
+/* Solma teması: soldan sağa doğru kaybolan vurgu rengi */
+body.style-fade { --island-bg: linear-gradient(90deg, rgb(from var(--ui) r g b / calc(.30 + var(--tint) * .8)) 0%, rgb(from var(--ui) r g b / calc(var(--tint) * .35)) 50%, rgb(from var(--ui) r g b / 0) 90%), rgb(0 0 0 / var(--island-alpha)); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -190,6 +194,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
 .tile .t-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--tile); display: flex; align-items: center; justify-content: center; transition: background .15s, transform .15s var(--ease); }
 .tile .t-ic svg { width: 20px; height: 20px; fill: var(--ui-soft); }
+.tile .t-ic.emoji { font-size: 19px; line-height: 1; }
 .tile.on .t-ic svg { fill: #fff; }
 .tile:hover .t-ic { background: var(--tile-hover); transform: translateY(-1px); }
 .tile:active .t-ic { transform: scale(.93); }
