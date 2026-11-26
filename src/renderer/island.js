@@ -303,6 +303,15 @@ bridge.onBlur && bridge.onBlur(() => {
   document.body.classList.toggle('hot', pointerInside);
   render();
 });
+// Ayarlar açılınca ada küçülsün; fare yeniden gelene kadar genişlemesin
+bridge.onCollapse && bridge.onCollapse(() => {
+  clearTimeout(hoverTimer);
+  S.pinned = false;
+  S.hovered = false;
+  // pointerInside olduğu gibi kalır: fare ayrılıp yeniden gelene kadar tekrar genişlemez
+  showPage('home', true);
+  render();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     S.pinned = false;

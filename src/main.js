@@ -540,13 +540,35 @@ async function refreshCalendar() {
 }
 
 // ---------- Ayarlar penceresi ----------
+// Ada odak almayan bir pencere olduğu için Windows, ondan açılan pencereyi bazen öne getirmez
+// (odak çalma koruması) ve ayarlar diğer pencerelerin arkasında kalır. Kısa süreliğine en üste alıp öne zorla.
+function bringToFront(w) {
+  if (!w || w.isDestroyed()) return;
+  if (w.isMinimized()) w.restore();
+  w.setAlwaysOnTop(true, 'floating');
+  w.show();
+  w.moveTop();
+  w.focus();
+  w.webContents.focus();
+  setTimeout(() => { if (!w.isDestroyed()) w.setAlwaysOnTop(false); }, 400);
+}
+// Ayarlar penceresini adanın bulunduğu ekranın ortasına koy
+function centerOnIslandDisplay(w) {
+  const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const wa = d.workArea;
+  const [ww, wh] = w.getSize();
+  w.setPosition(Math.round(wa.x + (wa.width - ww) / 2), Math.round(wa.y + (wa.height - wh) / 2));
+}
+
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) {
-    settingsWin.show();
-    settingsWin.focus();
+    centerOnIslandDisplay(settingsWin);
+    bringToFront(settingsWin);
+    send('collapse');
     return;
   }
   settingsWin = new BrowserWindow({
+    show: false,
     width: 760,
     height: 600,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -558,6 +580,10 @@ function openSettings() {
     webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), contextIsolation: true },
   });
   settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'));
+  centerOnIslandDisplay(settingsWin);
+  settingsWin.once('ready-to-show', () => bringToFront(settingsWin));
+  settingsWin.on('closed', () => { settingsWin = null; });
+  send('collapse'); // genişlemiş ada ayar penceresinin üstünü kapatmasın
 }
 
 ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
