@@ -20,6 +20,10 @@ let helper = null;
 let helperRestarts = 0;
 let quitting = false;
 
+// Chromium'un pencere örtülme takibini kapat: ada başka bir pencereyle (renk seçici, tam ekran oyun)
+// tamamen örtülüp açılınca Windows'ta fare BASMA olayları kayboluyor, düğmeler tıklanmıyordu.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 // Geliştirme ve kurulu sürüm aynı ayar klasörünü kullansın (%APPDATA%\dinamik-ada)
 app.setPath('userData', path.join(app.getPath('appData'), 'dinamik-ada'));
 app.setAppUserModelId('com.dinamikada.app');
@@ -28,9 +32,11 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 // ---------- Tanılama kaydı (%APPDATA%\dinamik-ada\ada.log, en fazla ~256 KB) ----------
 const LOG_FILE = () => path.join(app.getPath('userData'), 'ada.log');
+// Varsayılan olarak kapalı (diske yazma yok); yalnızca ADA_DEBUG ortam değişkeniyle açılır
 function log(...args) {
+  if (!process.env.ADA_DEBUG) return;
   const line = `${new Date().toISOString()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`;
-  if (process.env.ADA_DEBUG) process.stdout.write('[log] ' + line);
+  process.stdout.write('[log] ' + line);
   try {
     const f = LOG_FILE();
     try { if (fs.statSync(f).size > 256 * 1024) fs.renameSync(f, f + '.1'); } catch {}
@@ -126,7 +132,8 @@ function createWindow() {
     if (lastWeather) send('weather', lastWeather);
     if (lastCalendar) send('calendar', lastCalendar);
   });
-  win.once('ready-to-show', () => updatePresence(true));
+  // Pencere yalnızca açılışta bir kez gösterilir; sonrasında hiç gizlenmez (bkz. parkWindow)
+  win.once('ready-to-show', () => { win.showInactive(); updatePresence(true); });
 
   // ---- Kendini toparlama: arayüz çökerse / donarsa yeniden yükle ----
   win.webContents.on('render-process-gone', (_e, d) => {
@@ -161,7 +168,7 @@ ipcMain.on('hit', (_e, rects) => {
   if (Array.isArray(rects)) hitRects = rects.filter((r) => r && isFinite(r.x) && isFinite(r.y) && isFinite(r.w) && isFinite(r.h));
 });
 function pointerPoll() {
-  if (!win || win.isDestroyed() || !win.isVisible()) {
+  if (!win || win.isDestroyed() || parked || !win.isVisible()) {
     if (interactive) setInteractive(false);
     return;
   }
@@ -276,7 +283,7 @@ function cpuTimes() {
   return { idle, total };
 }
 function sampleStats() {
-  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  if (!win || win.isDestroyed() || parked) return;
   const now = cpuTimes();
   let cpu = null;
   if (lastCpu) {
@@ -381,15 +388,16 @@ async function openColorPicker() {
   const displays = screen.getAllDisplays();
   const maxW = Math.max(...displays.map((d) => Math.round(d.bounds.width * d.scaleFactor)));
   const maxH = Math.max(...displays.map((d) => Math.round(d.bounds.height * d.scaleFactor)));
-  const wasVisible = win.isVisible();
-  if (wasVisible) win.hide(); // adanın kendisi görüntüye girmesin
+  // Adanın kendisi görüntüye girmesin: gizlemek yerine bir anlığına saydamlaştır
+  const wasVisible = !parked;
+  if (wasVisible) { win.setOpacity(0); await new Promise((r) => setTimeout(r, 60)); }
   let sources = [];
   try {
     sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: maxW, height: maxH } });
   } catch (e) {
     console.warn('[picker]', e.message);
   }
-  if (wasVisible) { win.showInactive(); win.setAlwaysOnTop(true, 'screen-saver'); }
+  if (wasVisible) { win.setOpacity(1); win.setAlwaysOnTop(true, 'screen-saver'); }
   if (!sources.length) {
     send('notify', { title: 'Renk seçici açılamadı', body: 'Ekran görüntüsü alınamadı.', icon: 'info', color: '#ff453a', duration: 4000 });
     return;
@@ -469,6 +477,25 @@ function placeOn(display) {
   sendGeometry();
 }
 
+// Pencereyi gizleyip göstermek yerine "park et": tamamen saydam yap ve ekran dışına taşı.
+// (Odak almayan pencere win.hide() → showInactive() sonrası Windows'ta fare BASMA olaylarını
+//  kaybediyordu: renk seçiciden ve tam ekran oyundan sonra düğmeler tıklanmıyordu.)
+let parked = false;
+function parkWindow() {
+  parked = true;
+  interactive = false;
+  win.setIgnoreMouseEvents(true);
+  win.setOpacity(0);
+  win.setBounds({ x: -32000, y: -32000, width: WIN_W, height: WIN_H });
+  currentDisplayId = null;
+}
+function unparkWindow(display) {
+  parked = false;
+  placeOn(display);
+  win.setOpacity(1);
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
+
 function pickDisplay() {
   const displays = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
@@ -491,21 +518,23 @@ function updatePresence(immediate = false) {
     const target = userHidden ? null : pickDisplay();
     if (process.env.ADA_DEBUG) console.log('[presence]', target ? `ekran ${target.id} (${target.bounds.x},${target.bounds.y})` : 'gizli');
     if (!target) {
-      if (win.isVisible()) {
+      if (!parked) {
         log('gizlendi', lastMonitors.map((m) => m.busy && `${m.busy}: ${m.by}`).filter(Boolean));
-        win.hide();
+        parkWindow();
         send('visible', false);
       }
       return;
     }
     const moved = target.id !== currentDisplayId;
-    if (moved) { placeOn(target); log('ekran değişti', target.id); } // görünürken doğrudan taşı
-    if (!win.isVisible()) {
-      win.showInactive();
+    if (parked) {
+      unparkWindow(target);
       send('visible', true);
       send('appear');
       resyncWindow('gösterildi');
-    } else if (moved) {
+      return;
+    }
+    if (moved) { placeOn(target); log('ekran değişti', target.id); } // görünürken doğrudan taşı
+    if (moved) {
       send('appear');
       resyncWindow('taşındı');
     }
@@ -796,6 +825,22 @@ ipcMain.handle('settings:save', async (_e, s) => {
 function startApi() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://127.0.0.1:${API_PORT}`);
+    // Yalnızca ADA_DEBUG açıkken: pencere durumu deneyleri
+    if (process.env.ADA_DEBUG && url.pathname === '/debug') {
+      const a = url.searchParams.get('a');
+      const steps = {
+        focus: () => win.focus(),
+        blur: () => win.blur(),
+        focusable: () => { win.setFocusable(true); win.setFocusable(false); },
+        webfocus: () => win.webContents.focus(),
+        showinactive: () => win.showInactive(),
+        settop: () => { win.setAlwaysOnTop(false); win.setAlwaysOnTop(true, 'screen-saver'); },
+        reload: () => win.webContents.reload(),
+      };
+      if (steps[a]) steps[a]();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ a, focusable: win.isFocusable(), focused: win.isFocused(), visible: win.isVisible(), focusedWin: BrowserWindow.getFocusedWindow()?.getTitle() || null }));
+      return;
+    }
     if (url.pathname !== '/notify') {
       res.writeHead(404).end('not found');
       return;
