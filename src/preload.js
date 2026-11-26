@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('ada', {
   onCollapse: (cb) => ipcRenderer.on('collapse', () => cb()),
   onPointer: (cb) => ipcRenderer.on('pointer', (_e, inside) => cb(inside)),
   setHitRects: (rects) => ipcRenderer.send('hit', rects),
+  onResync: (cb) => ipcRenderer.on('resync', () => cb()),
+  alive: () => ipcRenderer.send('alive'),
   tool: (name, arg) => ipcRenderer.send('tool', name, arg),
   toolGet: (name) => ipcRenderer.invoke('tool:get', name),
   media: (cmd) => ipcRenderer.send('media', cmd),

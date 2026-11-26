@@ -1,5 +1,5 @@
 // Dinamik Ada — Electron ana süreci
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, clipboard, powerSaveBlocker, desktopCapturer, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, shell, clipboard, powerSaveBlocker, desktopCapturer, dialog, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -25,6 +25,18 @@ app.setPath('userData', path.join(app.getPath('appData'), 'dinamik-ada'));
 app.setAppUserModelId('com.dinamikada.app');
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// ---------- Tanılama kaydı (%APPDATA%\dinamik-ada\ada.log, en fazla ~256 KB) ----------
+const LOG_FILE = () => path.join(app.getPath('userData'), 'ada.log');
+function log(...args) {
+  const line = `${new Date().toISOString()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`;
+  if (process.env.ADA_DEBUG) process.stdout.write('[log] ' + line);
+  try {
+    const f = LOG_FILE();
+    try { if (fs.statSync(f).size > 256 * 1024) fs.renameSync(f, f + '.1'); } catch {}
+    fs.appendFileSync(f, line);
+  } catch {}
+}
 
 // ---------- Ayarlar ----------
 const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'settings.json');
@@ -115,6 +127,19 @@ function createWindow() {
     if (lastCalendar) send('calendar', lastCalendar);
   });
   win.once('ready-to-show', () => updatePresence(true));
+
+  // ---- Kendini toparlama: arayüz çökerse / donarsa yeniden yükle ----
+  win.webContents.on('render-process-gone', (_e, d) => {
+    log('arayüz süreci bitti', d.reason, d.exitCode);
+    setTimeout(() => reloadIsland('arayüz çöktü'), 500);
+  });
+  let unresponsiveTimer = null;
+  win.on('unresponsive', () => {
+    log('arayüz yanıt vermiyor');
+    clearTimeout(unresponsiveTimer);
+    unresponsiveTimer = setTimeout(() => reloadIsland('5 sn yanıt yok'), 5000);
+  });
+  win.on('responsive', () => { clearTimeout(unresponsiveTimer); log('arayüz tekrar yanıt veriyor'); });
   // Metin girilen panellerde (not, hesap makinesi) odak alınır; dışarı tıklanınca bırakılır
   win.on('blur', () => {
     if (win.isFocusable()) {
@@ -148,14 +173,56 @@ function pointerPoll() {
   if (inside !== interactive || forcePointerSync) {
     forcePointerSync = false;
     setInteractive(inside);
+  } else if (inside && ++reapplyTick % 5 === 0) {
+    // Oyun/tam ekran geçişleri Windows'ta pencerenin "tıklanamaz" ayarını sessizce geri getirebiliyor.
+    // İmleç adanın üstündeyken bunu ~5 kez/sn yeniden uygula (ucuz) ki tıklamalar her zaman gelsin.
+    win.setIgnoreMouseEvents(false);
+  } else if (!inside && ++reapplyTick % 50 === 0) {
+    win.setIgnoreMouseEvents(true); // ters yönde de takılı kalmasın (~2 sn'de bir)
   }
 }
+let reapplyTick = 0;
 function setInteractive(on) {
   if (process.env.ADA_DEBUG) console.log('[pointer]', on ? 'adanın üstünde' : 'dışarıda');
   interactive = on;
   win.setIgnoreMouseEvents(!on);
+  if (on) {
+    // Başka bir "en üstte" pencere (oyun katmanı vb.) araya girdiyse adayı tekrar en üste al
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
+  }
   send('pointer', on);
   if (!on) updatePresence();
+}
+// Arayüzü yeniden yükle (durum sıfırlanır; zamanlayıcı da sıfırlanır)
+let lastReload = 0;
+function reloadIsland(reason) {
+  if (!win || win.isDestroyed()) return;
+  if (Date.now() - lastReload < 15000) return; // döngüye girmesin
+  lastReload = Date.now();
+  log('ada yeniden yükleniyor', reason);
+  lastAlive = Date.now();
+  hitRects = [];
+  interactive = false;
+  win.setIgnoreMouseEvents(true);
+  win.webContents.reload();
+}
+// Arayüzden düzenli "yaşıyorum" sinyali; gelmezse arayüz takılmış demektir
+let lastAlive = Date.now();
+ipcMain.on('alive', () => { lastAlive = Date.now(); });
+function watchdog() {
+  if (!win || win.isDestroyed()) return;
+  if (Date.now() - lastAlive > 20000) reloadIsland(`${Math.round((Date.now() - lastAlive) / 1000)} sn sinyal yok`);
+}
+
+// Pencerenin tıklama/üstte kalma durumunu baştan kur (ekran değişimi, uyanma, gizle/göster sonrası)
+function resyncWindow(reason) {
+  if (!win || win.isDestroyed()) return;
+  log('resync', reason);
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(!interactive);
+  forcePointerSync = true;
+  send('resync');
 }
 
 // Adanın bulunduğu ekran ve pencere konumu (cam efekti duvar kâğıdını hizalamak için)
@@ -425,20 +492,22 @@ function updatePresence(immediate = false) {
     if (process.env.ADA_DEBUG) console.log('[presence]', target ? `ekran ${target.id} (${target.bounds.x},${target.bounds.y})` : 'gizli');
     if (!target) {
       if (win.isVisible()) {
+        log('gizlendi', lastMonitors.map((m) => m.busy && `${m.busy}: ${m.by}`).filter(Boolean));
         win.hide();
         send('visible', false);
       }
       return;
     }
     const moved = target.id !== currentDisplayId;
-    if (moved) placeOn(target); // görünürken doğrudan taşı (gizle/göster yok)
+    if (moved) { placeOn(target); log('ekran değişti', target.id); } // görünürken doğrudan taşı
     if (!win.isVisible()) {
       win.showInactive();
-      win.setAlwaysOnTop(true, 'screen-saver');
       send('visible', true);
       send('appear');
+      resyncWindow('gösterildi');
     } else if (moved) {
       send('appear');
+      resyncWindow('taşındı');
     }
   };
   // Alt+Tab gibi çok kısa geçişleri yutmak için küçük bir bekleme (yardımcı zaten 40 ms birleştiriyor)
@@ -835,6 +904,7 @@ function buildTray() {
           },
         },
         { label: 'Ayarlar…', click: openSettings },
+        { label: 'Adayı yenile', click: () => { lastReload = 0; reloadIsland('tepsiden'); } },
         {
           label: 'Windows ile başlat',
           type: 'checkbox',
@@ -873,13 +943,21 @@ app.whenReady().then(() => {
   setInterval(refreshCalendar, 10 * 60e3);
   setInterval(sampleStats, 2000);
   setInterval(pointerPoll, 40); // ~25 kez/sn, çok ucuz (tek bir imleç konumu okuması)
+  setInterval(watchdog, 10000);
+  app.on('child-process-gone', (_e, d) => log('alt süreç bitti', d.type, d.reason, d.exitCode));
   setInterval(pollClipboard, 1200);
   setInterval(() => sendWallpaper(false), 30000); // duvar kâğıdı değişti mi?
   Promise.resolve().then(() => clipboard.readText()).then((t) => (lastClip = String(t || ''))).catch(() => {});
-  const onDisplays = () => {
+  const onDisplays = (e) => {
+    log('ekran ayarı değişti', typeof e === 'string' ? e : '');
     currentDisplayId = null; // konumu yeniden hesapla
     updatePresence(true);
+    resyncWindow('ekran ayarı');
   };
+  // Uykudan uyanma / kilit açma: durum bozulmuş olabilir
+  powerMonitor.on('resume', () => { log('uyandı'); onDisplays('resume'); });
+  powerMonitor.on('unlock-screen', () => { log('kilit açıldı'); resyncWindow('kilit açıldı'); });
+  log('başladı', `sürüm ${app.getVersion()}`);
   screen.on('display-metrics-changed', onDisplays);
   screen.on('display-added', onDisplays);
   screen.on('display-removed', onDisplays);

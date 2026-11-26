@@ -274,6 +274,10 @@ function sendHits() {
   const key = JSON.stringify(rects);
   if (key !== lastHits) { lastHits = key; bridge.setHitRects(rects); }
 }
+// Ana süreç pencere durumunu sıfırladığında tıklama alanlarını yeniden gönder
+bridge.onResync && bridge.onResync(() => { lastHits = ''; sendHits(); render(); });
+// Takılma bekçisi için düzenli sinyal (5 sn)
+if (bridge.alive) { bridge.alive(); setInterval(() => { bridge.alive(); sendHits(); }, 5000); }
 if (bridge.onPointer) {
   bridge.onPointer(onPointer);
 } else {
