@@ -4,6 +4,10 @@
 
 > An iPhone-style Dynamic Island for Windows: now playing, notifications, timer, weather and calendar at the top of your screen. UI is in Turkish.
 
+> 🚧 **Geliştirme aşamasında.** Proje aktif olarak geliştiriliyor; hatalar ve değişen özellikler olabilir. Neler değiştiğini [Yama Notları](CHANGELOG.md) sayfasında görebilirsiniz.
+>
+> 🔓 **Açık kaynak.** Kodun tamamı herkese açık ([MIT](LICENSE)). İsteyen indirip kendine göre değiştirebilir, geliştirebilir ve paylaşabilir.
+
 ## Özellikler
 
 | Durum | Görünüm |
@@ -15,13 +19,14 @@
 | Bildirim | Geniş hap: simge, başlık, metin (tıklayınca kapanır) |
 | Fareyle üzerine gelince | Medya kontrolleri, araç kutucukları, hava durumu, ses kaydırıcısı, CPU / RAM / ağ hızı |
 
-- **Araçlar:** zamanlayıcı, takvim, ekran görüntüsü, renk seçici (ekrandan HEX), pano geçmişi, ekranı uyanık tutma, hesap makinesi, notlar. Ayarlardan açılıp kapatılabilir.
+- **Araçlar:** zamanlayıcı, takvim, ekran görüntüsü, renk seçici (ekrandan HEX), pano geçmişi, ekranı uyanık tutma, hesap makinesi, notlar, mikrofonu sustur, ekrandan yazı kopyalama (OCR), kapatma/uyku zamanlayıcısı, RAM boşaltma. Ayarlardan açılıp kapatılabilir.
+- **Hızlı kontroller:** ses yüzdesi ve kaydırıcısı, ses çıkışı değiştirme (kulaklık ↔ hoparlör), Wi-Fi ve Bluetooth aç/kapat, Bluetooth ses cihazları arasında geçiş.
 - **Takvim:** ay görünümü; etkinlik olan günlerde nokta, seçilen günün etkinlikleri ve notları yanda.
 - **Sistem bilgisi:** CPU, RAM ve ağ indirme/yükleme hızı. İsterseniz boştaki adada da CPU/RAM.
 - **Medya:** Chrome, Edge, Spotify, VLC vb. Windows medya oturumu olan her şey. Birden çok kaynak varsa çalanı seçer.
 - **Otomatik bildirimler:** parça değişimi, şarj takıldı/çıkarıldı, düşük pil, internet kesildi/geldi, zamanlayıcı bitti, takvim etkinliği yaklaşıyor/başlıyor.
 - **Çoklu monitör:** ana ekran boşsa orada durur. Ana ekranda tam ekran veya büyütülmüş bir uygulama varsa boş monitöre geçer, hepsi doluysa gizlenir. Geçişler Windows pencere olaylarıyla anında yapılır, yoklama yok.
-- **Görünüm:** cam (duvar kâğıdının bulanık hâli) veya düz siyah; vurgu rengi duvar kâğıdından otomatik ya da elle. Koyuluk ayarlanabilir (varsayılan: fare uzaktayken %45, üzerindeyken %70). Boş alanlar tıklamaları alttaki pencerelere geçirir, odak çalmaz.
+- **Görünüm:** gerçek cam (arkadaki pencereler bulanık, saydamlığı ayarlanabilir) veya düz siyah; ada ya da çentik şekli; ayrı simge rengi; isteğe bağlı panel animasyonları; vurgu rengi duvar kâğıdından otomatik ya da elle. Koyuluk ayarlanabilir (varsayılan: fare uzaktayken %45, üzerindeyken %70). Boş alanlar tıklamaları alttaki pencerelere geçirir, odak çalmaz.
 - **Hafif:** boştayken toplam işlemci kullanımı yaklaşık %0,5.
 
 ## Kurulum
@@ -85,6 +90,10 @@ Ayarlar `%APPDATA%\dinamik-ada\settings.json` dosyasında saklanır.
 - Windows'un kendi bildirimleri (WhatsApp, Discord vb.) adaya düşmüyor. Windows bu erişimi yalnızca paketlenmiş (MSIX) uygulamalara veriyor. Şimdilik yerel API kullanılabilir.
 - Takvim yalnızca okunur; değişiklikler en geç 10 dakikada görünür.
 - Bazı siteler kapak görseli göndermez; o zaman kapak alanı boş kalır.
+
+## Katkıda bulunma
+
+Proje açık kaynak ve geliştirmeye açık. Kendi sürümünüzü yapmak için depoyu **fork**layıp [Kaynaktan çalıştırma](#kaynaktan-çalıştırma) adımlarını izleyin. Hata bildirimi ve öneriler için [Issues](../../issues), değişiklik önermek için Pull Request açabilirsiniz.
 
 ## Lisans
 
