@@ -245,9 +245,10 @@ public static class AdaGlass {
     // Akrilik ancak pencere görünürken uygulanırsa tutuyor (gizliyken uygulanınca düz siyah kalıyor)
     static bool styled = false;
     static void Style() {
-            // Ton neredeyse sıfır: koyuluğu ada (CSS) verir. Yuvarlak köşe (DWMWA 33) bulanıklığı kapattığı için yok;
-            // pencere bölgesi (SetWindowRgn) de bulanıklığı kırpmıyor → köşeler kare.
-            var ap = new AccentPolicy { State = 4 /* ACRYLICBLURBEHIND */, Flags = 2, Color = 0x01808080 };
+            // Alfa ~0'da tonun parlaklığı zemine eklenir: 0x80 gri siyah masaüstünü griye boyuyordu,
+            // 0x28 siyah zeminde koyu kalır, renkli içerik bulanık görünür. Yuvarlak köşe (DWMWA 33)
+            // bulanıklığı kapattığı için yok; SetWindowRgn de kırpmıyor → köşeler kare.
+            var ap = new AccentPolicy { State = 4 /* ACRYLICBLURBEHIND */, Flags = 2, Color = 0x01282828 };
             int size = Marshal.SizeOf(ap); IntPtr p = Marshal.AllocHGlobal(size); Marshal.StructureToPtr(ap, p, false);
             var d = new WCAD { Attr = 19, Data = p, Size = size }; SetWindowCompositionAttribute(hwnd, ref d); Marshal.FreeHGlobal(p);
             styled = true;
