@@ -340,6 +340,8 @@ public static class AdaGlass {
         int x = int.Parse(a[2]), y = int.Parse(a[3]), w = int.Parse(a[4]), hh = int.Parse(a[5]);
         float r = a.Length > 6 ? float.Parse(a[6], System.Globalization.CultureInfo.InvariantCulture) : 0;
         bool notch = a.Length > 7 && a[7] == "1";
+        // Cam saydamlığı: bulanık katman şeffaflaştıkça arkadaki net görüntü görünür
+        sprite.Opacity = a.Length > 8 ? Math.Max(0.1f, Math.Min(1f, float.Parse(a[8], System.Globalization.CultureInfo.InvariantCulture))) : 1f;
         sprite.Size = new System.Numerics.Vector2(w, hh);
         root.Size = sprite.Size;
         geo.CornerRadius = new System.Numerics.Vector2(r, r);
@@ -350,7 +352,7 @@ public static class AdaGlass {
         SetWindowPos(hwnd, new IntPtr(long.Parse(a[1])), x, y, w, hh, 0x0010 | 0x0040);
     }
 
-    // "glass off"  |  "glass <adaHwnd> x y w h <yarıçap> <çentik 0|1>" (fiziksel piksel)
+    // "glass off"  |  "glass <adaHwnd> x y w h <yarıçap> <çentik 0|1> <opaklık 0..1>" (fiziksel piksel)
     public static void Command(string line) {
         if (line.Split(' ').Length < 6 && hwnd == IntPtr.Zero) return;
         if (hwnd == IntPtr.Zero) Create();

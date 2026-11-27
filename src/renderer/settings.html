@@ -166,6 +166,10 @@
               <option value="notch">Çentik (üst kenara yapışık)</option>
             </select>
           </div>
+          <div class="row" id="clearRow">
+            <div class="lbl"><b>Cam saydamlığı</b><span>Yükseldikçe bulanıklık azalır, arkası daha net görünür</span></div>
+            <div class="range"><input type="range" id="glassClear" min="0" max="90"><output id="glassClearV"></output></div>
+          </div>
           <div class="row">
             <div class="lbl"><b>Koyuluk (fare uzaktayken)</b></div>
             <div class="range"><input type="range" id="idleAlpha" min="10" max="100"><output id="idleAlphaV"></output></div>
@@ -284,7 +288,6 @@
       awake: ['☕', 'Uyanık tut', 'Ekran kapanmasın'],
       calc: ['🧮', 'Hesap makinesi', 'Yazdıkça sonuç'],
       notes: ['📝', 'Notlar', 'Otomatik kaydedilen not'],
-      audio: ['🎧', 'Ses çıkışı', 'Kulaklık / hoparlör tek tıkla'],
       mic: ['🎙️', 'Mikrofon', 'Tüm uygulamalarda sustur / aç'],
       ocr: ['🔤', 'Metin oku (OCR)', 'Ekrandan alan seç, yazıyı kopyala'],
       power: ['⏻', 'Kapatma zamanlayıcısı', 'X dk sonra kapat / uyut'],
@@ -307,6 +310,7 @@
       idleAlpha: +$('idleAlpha').value,
       hoverAlpha: +$('hoverAlpha').value,
       tint: +$('tint').value,
+      glassClear: +$('glassClear').value,
       shape: $('shape').value,
       accent,
       grad1: grad[0],
@@ -319,6 +323,7 @@
       const ap = document.querySelector('input[name=appearance]:checked')?.value;
       $('gradRow').style.display = ap === 'gradient' ? '' : 'none';
       $('glassHint').style.display = ap === 'glass' ? '' : 'none';
+      $('clearRow').style.display = ap === 'glass' ? '' : 'none';
     }
     document.querySelectorAll('input[name=appearance]').forEach((x) => (x.onchange = () => { syncStyleRows(); preview(); }));
     function renderPresets() {
@@ -411,6 +416,7 @@
       $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
       $('tint').value = s.tint ?? 30; bindRange('tint');
+      $('glassClear').value = s.glassClear ?? 0; bindRange('glassClear');
       $('shape').value = s.shape || 'island';
       $('shape').onchange = preview;
       grad = [s.grad1 || '#5e5ce6', s.grad2 || '#bf5af2'];
@@ -442,6 +448,7 @@
         idleAlpha: +$('idleAlpha').value,
         hoverAlpha: +$('hoverAlpha').value,
         tint: +$('tint').value,
+        glassClear: +$('glassClear').value,
         shape: $('shape').value,
         accent,
         grad1: grad[0],

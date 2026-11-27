@@ -340,7 +340,6 @@ const TOOLS = {
   awake: { label: 'Uyanık', icon: 'awake', title: 'Ekranı uyanık tut (aç/kapat)', run: () => bridge.tool('awake') },
   calc: { label: 'Hesap', icon: 'calc', title: 'Hesap makinesi', run: () => showPage('calc') },
   notes: { label: 'Not', icon: 'notes', title: 'Notlar', run: () => showPage('notes') },
-  audio: { label: 'Çıkış', icon: 'speaker', title: 'Ses çıkışı (kulaklık / hoparlör)', run: () => { bridge.tool('outs'); showPage('audio'); } },
   mic: { label: 'Mikrofon', icon: 'mic', title: 'Mikrofonu sustur / aç (tüm uygulamalar)', run: () => bridge.tool('mic') },
   ocr: { label: 'Metin', icon: 'ocr', title: 'Ekrandan metin kopyala (alan seç)', run: () => { S.hovered = false; render(); bridge.tool('ocr'); } },
   power: { label: 'Kapat', icon: 'power', title: 'Kapatma / uyku zamanlayıcısı', run: () => showPage('power') },
@@ -583,6 +582,8 @@ vol.addEventListener('pointerdown', () => (S.draggingVol = true));
 vol.addEventListener('pointerup', () => setTimeout(() => (S.draggingVol = false), 400));
 vol.addEventListener('input', () => { vol.style.setProperty('--v', vol.value + '%'); bridge.setVolume(vol.value / 100); });
 $('s-mute').onclick = () => bridge.toggleMute();
+$('s-out').innerHTML = ICON.speaker;
+$('s-out').onclick = () => { bridge.tool('outs'); showPage('audio'); };
 
 function updateNet() {
   const n = $('s-net');
@@ -1060,6 +1061,7 @@ bridge.onSys((m) => {
 bridge.onPower && bridge.onPower((p) => { S.power = p; powerUI(); updateTiles(); });
 bridge.toolGet('power').then((p) => { S.power = p || null; powerUI(); updateTiles(); });
 bridge.toolGet('mic').then((m) => { if (m && !S.mic) onMic(m); });
+bridge.toolGet('volume').then((v) => { if (v && S.volume === null) onVolume(v); });
 bridge.onNotify(notify);
 bridge.onTimer((min) => timerStart(min));
 bridge.onWeather(onWeather);

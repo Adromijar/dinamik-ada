@@ -206,7 +206,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .wx-full:empty { display: none; }
 .wx-full { color: var(--fg); }
 .btn-ghost { color: var(--fg); }
-#s-mute { width: 22px; height: 22px; }
+#s-mute, #s-out { width: 22px; height: 22px; }
 #s-vol { -webkit-appearance: none; appearance: none; flex: 0 1 150px; min-width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ui-soft) var(--v, 50%), var(--line) var(--v, 50%)); outline: none; cursor: pointer; }
 #s-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--fg); }
 #s-net { color: var(--fg); }

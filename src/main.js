@@ -10,7 +10,7 @@ const ical = require('node-ical');
 
 const WIN_W = 760; // araç kutucukları tek satırda yana genişleyebilsin (14 kutucuğa kadar)
 const WIN_H = 540;
-const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'audio', 'mic', 'ocr', 'power'];
+const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power'];
 const API_PORT = 47800;
 
 let win = null;
@@ -67,6 +67,7 @@ const DEFAULTS = {
   customTools: [],     // [{id, name, icon, target}] kullanıcının eklediği kısayollar
   showStats: true,     // boştaki adada CPU / RAM göster
   tools: ALL_TOOLS.slice(),
+  glassClear: 0,       // cam saydamlığı (%): 0 = tam buzlu, yükseldikçe arkası net görünür
 };
 function configPayload() {
   return {
@@ -96,7 +97,7 @@ function loadSettings() {
   const known = Array.isArray(settings.knownTools) ? settings.knownTools : ALL_TOOLS.slice(0, 8);
   const added = ALL_TOOLS.filter((t) => !known.includes(t) && !settings.tools.includes(t));
   if (added.length || known.length !== ALL_TOOLS.length) {
-    settings.tools = [...settings.tools, ...added];
+    settings.tools = [...settings.tools, ...added].filter((t) => ALL_TOOLS.includes(t));
     settings.knownTools = ALL_TOOLS.slice();
     try { saveSettings(); } catch {}
   }
@@ -186,6 +187,7 @@ ipcMain.on('hit', (_e, rects) => {
 // Electron'un akriliği odak dışındayken düz griye düşüyor.
 let lastGlass = '';
 let previewAppearance = null; // Ayarlar'da kaydedilmemiş önizleme
+let previewClear = null;
 function updateGlass() {
   const r = hitRects[0];
   const on = (previewAppearance || settings.appearance) === 'glass' && !parked && r && win && !win.isDestroyed();
@@ -194,7 +196,8 @@ function updateGlass() {
     const b = win.getBounds();
     const p = screen.dipToScreenRect(win, { x: b.x + r.x, y: b.y + r.y, width: Math.max(1, r.w), height: Math.max(1, r.h) });
     const radius = Math.round((Number(r.r) || 0) * p.width / Math.max(1, r.w)); // DIP → fiziksel piksel
-    cmd = `glass ${win.getNativeWindowHandle().readBigUInt64LE()} ${p.x} ${p.y} ${p.width} ${p.height} ${radius} ${r.n ? 1 : 0}`;
+    const opacity = (1 - (previewClear ?? settings.glassClear ?? 0) / 100).toFixed(2); // bulanık katmanın görünürlüğü
+    cmd = `glass ${win.getNativeWindowHandle().readBigUInt64LE()} ${p.x} ${p.y} ${p.width} ${p.height} ${radius} ${r.n ? 1 : 0} ${opacity}`;
   }
   if (cmd !== lastGlass) { lastGlass = cmd; helperCommand(cmd); }
 }
@@ -425,12 +428,12 @@ ipcMain.handle('tool:get', (_e, name) => {
   if (name === 'clipboard') return clipHistory;
   if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
   if (name === 'power') return powerState();
-  if (name === 'mic') return lastMic;
+  if (name === 'mic' || name === 'volume') return lastSys[name] || null;
   return null;
 });
 
 // ---------- Kapatma / uyku zamanlayıcısı ----------
-let lastMic = null; // yardımcı ada sayfası yüklenmeden göndermiş olabilir
+const lastSys = {}; // mic/volume: yardımcı ada sayfası yüklenmeden göndermiş olabilir
 let power = null; // { action: 'shutdown'|'sleep', at }
 let powerTimers = [];
 const powerState = () => (power ? { action: power.action, at: power.at } : null);
@@ -655,7 +658,7 @@ function startHelper() {
       updatePresence();
     } else if (msg.type === 'net') onNet(msg);
     else if (msg.type === 'ocr') onOcr(msg);
-    else { if (msg.type === 'mic') lastMic = msg; send('sys', msg); }
+    else { if (msg.type === 'mic' || msg.type === 'volume') lastSys[msg.type] = msg; send('sys', msg); }
   });
   helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
   helper.on('exit', (code) => {
@@ -831,7 +834,7 @@ function openSettings() {
   settingsWin.once('ready-to-show', () => bringToFront(settingsWin));
   settingsWin.on('closed', () => {
     settingsWin = null;
-    previewAppearance = null;
+    previewAppearance = null; previewClear = null;
     send('config', configPayload()); // kaydedilmemiş önizleme varsa geri al
     updateGlass();
   });
@@ -872,12 +875,13 @@ ipcMain.on('settings:preview', (_e, p) => {
   for (const k of ['grad1', 'grad2']) if (HEX.test(p[k])) look[k] = p[k];
   if (p.shape === 'island' || p.shape === 'notch') look.shape = p.shape;
   for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
+  if (Number.isFinite(+p.glassClear)) previewClear = Math.max(0, Math.min(90, +p.glassClear));
   if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
   send('config', { ...configPayload(), ...look });
   updateGlass();
 });
 // Kaydetmeden kapatılırsa kayıtlı görünüme dön
-ipcMain.on('settings:revert', () => { previewAppearance = null; send('config', configPayload()); updateGlass(); });
+ipcMain.on('settings:revert', () => { previewAppearance = null; previewClear = null; send('config', configPayload()); updateGlass(); });
 ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
 ipcMain.handle('settings:save', async (_e, s) => {
   const result = { ok: true };
@@ -891,6 +895,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.hoverAlpha = Math.max(10, Math.min(100, Math.round(Number(s.hoverAlpha) || 70)));
   settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';
   settings.tint = Math.max(0, Math.min(80, Math.round(Number(s.tint) || 0)));
+  settings.glassClear = Math.max(0, Math.min(90, Math.round(Number(s.glassClear) || 0)));
   settings.showStats = !!s.showStats;
   settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
   if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);
@@ -911,7 +916,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
   settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
   saveSettings();
-  previewAppearance = null;
+  previewAppearance = null; previewClear = null;
   send('config', configPayload());
   updateGlass();
   updatePresence(true);
