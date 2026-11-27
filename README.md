@@ -76,7 +76,7 @@ Arayüz tarayıcıda da açılabilir (`src/renderer/index.html`, bir yerel sunuc
 
 - `src/main.js`: Electron ana süreci. Pencere, monitör seçimi, tepsi, ayarlar, hava durumu ([Open-Meteo](https://open-meteo.com), anahtarsız), takvim ([node-ical](https://github.com/jens-maus/node-ical)), yerel bildirim API'si.
 - `src/renderer/`: ada arayüzü (HTML/CSS/JS) ve ayarlar penceresi.
-- `helper/system.ps1`: PowerShell yardımcısı. Windows medya oturumu (GSMTC), Core Audio ses seviyesi ve pencere olaylarıyla (`SetWinEventHook`) monitör başına tam ekran/büyütülmüş pencere tespiti. stdout'a JSON yazar, stdin'den komut alır. Ek bir derleyici veya .NET SDK gerekmez.
+- `helper/ada-helper.cs`: derlenmiş yardımcı (`npm run build:helper`, Windows ile gelen csc.exe ile; ~15 MB bellek). Windows medya oturumu (GSMTC), Core Audio ses seviyesi ve pencere olaylarıyla (`SetWinEventHook`) monitör başına tam ekran/büyütülmüş pencere tespiti. stdout'a JSON yazar, stdin'den komut alır.
 
 Ayarlar `%APPDATA%\dinamik-ada\settings.json` dosyasında saklanır.
 

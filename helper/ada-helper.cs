@@ -1,18 +1,11 @@
-# Dinamik Ada - sistem yardımcısı
-# Windows medya oturumunu (GSMTC) ve sistem ses seviyesini okur,
-# değişiklikleri stdout'a satır satır JSON olarak yazar.
-# stdin'den komut alır: toggle | next | prev | vol <0..1> | mute
-# Ayrıca monitörlerdeki tam ekran / büyütülmüş pencereleri bildirir.
-param([int]$SelfPid = 0)
-
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
-
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-
-# ---------- Ses seviyesi (Core Audio COM) ----------
-Add-Type -TypeDefinition @'
+// Dinamik Ada yardımcısı (derlenmiş): medya, ses, monitör algılama, ağ sayaçları.
+// stdout'a satır satır JSON yazar, stdin'den komut alır: toggle | next | prev | vol <0..1> | mute | net | trim <pid...>
+// Derleme: npm run build:helper  (Windows'taki .NET Framework csc.exe ile)
+using System.IO;
+using System.Threading;
+using Windows.Foundation;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
 using System;
 using System.Runtime.InteropServices;
 
@@ -231,159 +224,160 @@ public static class AdaInput {
     }
     public static string Next() { string s; return q.TryDequeue(out s) ? s : null; }
 }
-'@
 
-# ---------- WinRT async yardımcıları ----------
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
-    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-})[0]
+// ---------- Ana program: medya (GSMTC), ses, ağ, bellek boşaltma, stdin komutları ----------
+public static class Program {
+    static GlobalSystemMediaTransportControlsSessionManager mgr;
+    static string chosenId, lastMedia = "", lastVol = "", lastArtKey;
+    static volatile bool forceMedia = true;
 
-function Await($op, [Type]$resultType) {
-    $task = $asTaskGeneric.MakeGenericMethod($resultType).Invoke($null, @($op))
-    $task.Wait(-1) | Out-Null
-    $task.Result
-}
-
-[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
-[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
-[Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime] | Out-Null
-[Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType = WindowsRuntime] | Out-Null
-[Windows.Storage.Streams.IContentTypeProvider, Windows.Storage.Streams, ContentType = WindowsRuntime] | Out-Null
-
-$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) `
-    ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-
-function Emit($obj) {
-    [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 4))
-    [Console]::Out.Flush()
-}
-
-# PowerShell WinRT akış nesnelerini arayüz türlerine dönüştüremiyor;
-# bu yüzden metotları yansıma (reflection) ile çağırıyoruz.
-$asStreamForRead = [System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead', [Type[]]@([Windows.Storage.Streams.IInputStream]))
-$contentTypeProp = [Windows.Storage.Streams.IContentTypeProvider].GetProperty('ContentType')
-
-function Get-ArtDataUrl($props) {
-    if ($null -eq $props.Thumbnail) { return $null }
-    $ras = Await ($props.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-    $stream = $asStreamForRead.Invoke($null, @($ras))
-    $ms = New-Object System.IO.MemoryStream
-    $stream.CopyTo($ms)
-    $stream.Dispose()
-    if ($ms.Length -eq 0) { return $null }
-    $ct = $null
-    try { $ct = $contentTypeProp.GetValue($ras) } catch { }
-    if (-not $ct) { $ct = 'image/png' }
-    return "data:$ct;base64," + [Convert]::ToBase64String($ms.ToArray())
-}
-
-# Birden çok oturum varsa (Chrome + Spotify gibi) çalanı tercih et
-$script:chosenId = $null
-function Get-Session {
-    $sessions = @($mgr.GetSessions())
-    if ($sessions.Count -eq 0) { $script:chosenId = $null; return $null }
-    $playing = @($sessions | Where-Object { $_.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing' })
-    if ($playing.Count -gt 0) {
-        # Zaten seçili olan hâlâ çalıyorsa ona sadık kal (iki sekme arasında zıplamasın)
-        $keep = $playing | Where-Object { $_.SourceAppUserModelId -eq $script:chosenId } | Select-Object -First 1
-        $s = if ($keep) { $keep } else { $playing[0] }
-    } else {
-        $s = $sessions | Where-Object { $_.SourceAppUserModelId -eq $script:chosenId } | Select-Object -First 1
-        if (-not $s) { $s = $mgr.GetCurrentSession() }
-        if (-not $s) { $s = $sessions[0] }
-    }
-    $script:chosenId = $s.SourceAppUserModelId
-    return $s
-}
-
-function Invoke-Command-Line([string]$line) {
-    $line = $line.Trim()
-    $s = Get-Session
-    switch -Regex ($line) {
-        '^toggle$' { if ($s) { Await ($s.TryTogglePlayPauseAsync()) ([bool]) | Out-Null } }
-        '^next$'   { if ($s) { Await ($s.TrySkipNextAsync()) ([bool]) | Out-Null } }
-        '^prev$'   { if ($s) { Await ($s.TrySkipPreviousAsync()) ([bool]) | Out-Null } }
-        '^mute$'   { [AdaVolume]::ToggleMute(); $script:forceMedia = $true }
-        '^net$'    {
-            # Varsayılan ağ geçidi olan (gerçek internete çıkan) bağdaştırıcıların toplam bayt sayacı
-            $rx = [long]0; $tx = [long]0
-            foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
-                if ($n.OperationalStatus -ne 'Up' -or $n.NetworkInterfaceType -eq 'Loopback') { continue }
-                if ($n.GetIPProperties().GatewayAddresses.Count -eq 0) { continue }
-                $st = $n.GetIPStatistics(); $rx += $st.BytesReceived; $tx += $st.BytesSent
-            }
-            [Console]::Out.WriteLine('{"type":"net","rx":' + $rx + ',"tx":' + $tx + '}'); [Console]::Out.Flush()
-            return
+    // WinRT işlemini bekle (System.Runtime.WindowsRuntime'ın AsTask'ı tek parça Windows.winmd istiyor)
+    static T Await<T>(IAsyncOperation<T> op) {
+        using (var done = new ManualResetEvent(false)) {
+            op.Completed = (a, st) => done.Set();
+            if (!done.WaitOne(5000)) throw new TimeoutException("WinRT zaman aşımı");
         }
-        '^vol (.+)$' { [AdaVolume]::SetLevel([float]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)) }
+        if (op.Status != AsyncStatus.Completed) throw op.ErrorCode ?? new Exception("WinRT: " + op.Status);
+        return op.GetResults();
     }
-    $script:forceMedia = $true
-}
 
-[AdaInput]::Start()
-[AdaWin]::InitDpi()
-[AdaWin]::SelfPid = $SelfPid
-[AdaWin]::StartWatcher()
-$lastMedia = ''; $lastVol = ''; $lastArtKey = $null
-$tick = 0; $forceMedia = $true
-
-Emit @{ type = 'ready' }
-
-while ($true) {
-    # --- komutlar ---
-    while ($null -ne ($line = [AdaInput]::Next())) {
-        try { Invoke-Command-Line $line } catch { Emit @{ type = 'error'; where = 'command'; message = "$_" } }
+    static string J(string s) {
+        if (s == null) return "null";
+        var b = new System.Text.StringBuilder("\"");
+        foreach (char c in s) {
+            if (c == '"' || c == '\\') b.Append('\\').Append(c);
+            else if (c < 32) b.AppendFormat("\\u{0:x4}", (int)c);
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
     }
-    if ([AdaInput]::Closed) { exit 0 }   # Electron kapandı
+    static string N(double d) { return d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
+    static void Emit(string json) { lock (Console.Out) { Console.Out.WriteLine(json); Console.Out.Flush(); } }
 
-    # --- ses ---
-    try {
-        $v = @{ type = 'volume'; level = [math]::Round([AdaVolume]::Level(), 3); muted = [AdaVolume]::Muted() }
-        $key = "$($v.level)|$($v.muted)"
-        if ($key -ne $lastVol) { $lastVol = $key; Emit $v }
-    } catch { [AdaVolume]::Reset() }
+    static GlobalSystemMediaTransportControlsSession GetSession() {
+        var sessions = mgr.GetSessions();
+        if (sessions.Count == 0) { chosenId = null; return null; }
+        GlobalSystemMediaTransportControlsSession pick = null, keep = null;
+        foreach (var s in sessions) {
+            if (s.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;
+            if (pick == null) pick = s;
+            if (s.SourceAppUserModelId == chosenId) keep = s; // çalan sekme değişmesin
+        }
+        if (keep != null) pick = keep;
+        if (pick == null) {
+            foreach (var s in sessions) if (s.SourceAppUserModelId == chosenId) pick = s;
+            if (pick == null) pick = mgr.GetCurrentSession() ?? sessions[0];
+        }
+        chosenId = pick.SourceAppUserModelId;
+        return pick;
+    }
 
-    # --- medya (yaklaşık her 1 sn; komut sonrası hemen) ---
-    if ($forceMedia -or ($tick % 5 -eq 0)) {
-        $forceMedia = $false
+    static string ArtDataUrl(GlobalSystemMediaTransportControlsSessionMediaProperties p) {
+        if (p.Thumbnail == null) return null;
+        var ras = Await(p.Thumbnail.OpenReadAsync());
+        if (ras.Size == 0 || ras.Size > 8 * 1024 * 1024) return null;
+        using (var reader = new DataReader(ras)) {
+            uint n = Await(reader.LoadAsync((uint)ras.Size));
+            var bytes = new byte[n];
+            reader.ReadBytes(bytes);
+            return "data:" + (string.IsNullOrEmpty(ras.ContentType) ? "image/png" : ras.ContentType) + ";base64," + Convert.ToBase64String(bytes);
+        }
+    }
+
+    static void PollMedia() {
+        var s = GetSession();
+        string json;
+        if (s == null) { json = "{\"type\":\"media\",\"active\":false}"; lastArtKey = null; }
+        else {
+            var p = Await(s.TryGetMediaPropertiesAsync());
+            var pb = s.GetPlaybackInfo();
+            var tl = s.GetTimelineProperties();
+            string artKey = s.SourceAppUserModelId + "|" + p.Title + "|" + p.Artist;
+            if (artKey != lastArtKey) {
+                lastArtKey = artKey;
+                string art = null;
+                try { art = ArtDataUrl(p); } catch { }
+                Emit("{\"type\":\"art\",\"key\":" + J(artKey) + ",\"data\":" + J(art) + "}");
+            }
+            json = "{\"type\":\"media\",\"active\":true,\"app\":" + J(s.SourceAppUserModelId) + ",\"title\":" + J(p.Title) + ",\"artist\":" + J(p.Artist) +
+                ",\"album\":" + J(p.AlbumTitle) + ",\"status\":" + J(pb.PlaybackStatus.ToString()) +
+                ",\"canNext\":" + (pb.Controls.IsNextEnabled ? "true" : "false") + ",\"canPrev\":" + (pb.Controls.IsPreviousEnabled ? "true" : "false") +
+                ",\"position\":" + N(tl.Position.TotalSeconds) + ",\"duration\":" + N((tl.EndTime - tl.StartTime).TotalSeconds) +
+                ",\"updatedAt\":" + tl.LastUpdatedTime.ToUnixTimeMilliseconds() + "}";
+        }
+        if (json != lastMedia) { lastMedia = json; Emit(json); }
+    }
+
+    static void PollVolume() {
         try {
-            $s = Get-Session
-            if ($null -eq $s) {
-                $m = @{ type = 'media'; active = $false }
-            } else {
-                $props = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
-                $pb = $s.GetPlaybackInfo()
-                $tl = $s.GetTimelineProperties()
-                $m = @{
-                    type      = 'media'; active = $true
-                    app       = $s.SourceAppUserModelId
-                    title     = $props.Title; artist = $props.Artist; album = $props.AlbumTitle
-                    status    = $pb.PlaybackStatus.ToString()
-                    canNext   = $pb.Controls.IsNextEnabled; canPrev = $pb.Controls.IsPreviousEnabled
-                    position  = [math]::Round($tl.Position.TotalSeconds, 1)
-                    duration  = [math]::Round(($tl.EndTime - $tl.StartTime).TotalSeconds, 1)
-                    updatedAt = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
-                }
-                $artKey = "$($s.SourceAppUserModelId)|$($props.Title)|$($props.Artist)"
-                if ($artKey -ne $lastArtKey) {
-                    $lastArtKey = $artKey
-                    $art = $null
-                    try { $art = Get-ArtDataUrl $props } catch { }
-                    Emit @{ type = 'art'; key = $artKey; data = $art }
-                }
-            }
-            $json = $m | ConvertTo-Json -Compress
-            if ($json -ne $lastMedia) {
-                $lastMedia = $json
-                if (-not $m.active) { $lastArtKey = $null }
-                [Console]::Out.WriteLine($json); [Console]::Out.Flush()
-            }
-        } catch { Emit @{ type = 'error'; where = 'media'; message = "$_" } }
+            string v = N(Math.Round(AdaVolume.Level(), 3)) + "|" + AdaVolume.Muted();
+            if (v == lastVol) return;
+            lastVol = v;
+            Emit("{\"type\":\"volume\",\"level\":" + N(Math.Round(AdaVolume.Level(), 3)) + ",\"muted\":" + (AdaVolume.Muted() ? "true" : "false") + "}");
+        } catch { AdaVolume.Reset(); }
     }
 
-    # Monitör taraması AdaWin olay izleyicisinde (ayrı iş parçacığı) yapılıyor.
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
 
-    $tick++
-    Start-Sleep -Milliseconds 200
+    static void Command(string line) {
+        line = line.Trim();
+        if (line == "net") {
+            long rx = 0, tx = 0;
+            foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
+                if (n.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || n.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                if (n.GetIPProperties().GatewayAddresses.Count == 0) continue; // yalnızca internete çıkan bağdaştırıcılar
+                var st = n.GetIPStatistics(); rx += st.BytesReceived; tx += st.BytesSent;
+            }
+            Emit("{\"type\":\"net\",\"rx\":" + rx + ",\"tx\":" + tx + "}");
+            return;
+        }
+        if (line.StartsWith("trim")) {
+            // Boştayken çalışma kümesini boşalt (Görev Yöneticisi'ndeki bellek düşer; gerekince sayfalar geri gelir)
+            foreach (var part in line.Substring(4).Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries)) {
+                int pid; if (!int.TryParse(part, out pid)) continue;
+                IntPtr h = OpenProcess(0x0100 | 0x0400, false, pid); // SET_QUOTA | QUERY_INFORMATION
+                if (h != IntPtr.Zero) { EmptyWorkingSet(h); CloseHandle(h); }
+            }
+            GC.Collect();
+            EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
+            return;
+        }
+        if (line == "mute") { AdaVolume.ToggleMute(); forceMedia = true; return; }
+        if (line.StartsWith("vol ")) {
+            float v; if (float.TryParse(line.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) AdaVolume.SetLevel(v);
+            return;
+        }
+        var s = GetSession();
+        if (s != null) {
+            if (line == "toggle") Await(s.TryTogglePlayPauseAsync());
+            else if (line == "next") Await(s.TrySkipNextAsync());
+            else if (line == "prev") Await(s.TrySkipPreviousAsync());
+        }
+        forceMedia = true;
+    }
+
+    public static int Main(string[] args) {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-SelfPid") int.TryParse(args[i + 1], out AdaWin.SelfPid);
+        AdaInput.Start();
+        AdaWin.InitDpi();
+        AdaWin.StartWatcher();
+        mgr = Await(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+        Emit("{\"type\":\"ready\"}");
+        for (int tick = 0; ; tick++) {
+            string line;
+            while ((line = AdaInput.Next()) != null) {
+                try { Command(line); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"command\",\"message\":" + J(e.Message) + "}"); }
+            }
+            if (AdaInput.Closed) return 0; // Electron kapandı
+            PollVolume();
+            if (forceMedia || tick % 5 == 0) {
+                forceMedia = false;
+                try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }
+            }
+            Thread.Sleep(200);
+        }
+    }
 }

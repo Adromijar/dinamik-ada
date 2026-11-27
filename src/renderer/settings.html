@@ -160,6 +160,13 @@
             <div class="presets" id="presets"></div>
           </div>
           <div class="row">
+            <div class="lbl"><b>Şekil</b><span>Çentik: ekranın üst kenarına yapışık, monitörün parçası gibi</span></div>
+            <select id="shape">
+              <option value="island">Ada (yüzen hap)</option>
+              <option value="notch">Çentik (üst kenara yapışık)</option>
+            </select>
+          </div>
+          <div class="row">
             <div class="lbl"><b>Koyuluk (fare uzaktayken)</b></div>
             <div class="range"><input type="range" id="idleAlpha" min="10" max="100"><output id="idleAlphaV"></output></div>
           </div>
@@ -296,6 +303,7 @@
       idleAlpha: +$('idleAlpha').value,
       hoverAlpha: +$('hoverAlpha').value,
       tint: +$('tint').value,
+      shape: $('shape').value,
       accent,
       grad1: grad[0],
       grad2: grad[1],
@@ -399,6 +407,8 @@
       $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
       $('tint').value = s.tint ?? 30; bindRange('tint');
+      $('shape').value = s.shape || 'island';
+      $('shape').onchange = preview;
       grad = [s.grad1 || '#5e5ce6', s.grad2 || '#bf5af2'];
       setGrad(grad[0], grad[1]);
       syncStyleRows();
@@ -428,6 +438,7 @@
         idleAlpha: +$('idleAlpha').value,
         hoverAlpha: +$('hoverAlpha').value,
         tint: +$('tint').value,
+        shape: $('shape').value,
         accent,
         grad1: grad[0],
         grad2: grad[1],

@@ -1,11 +1,13 @@
 {
   "name": "dinamik-ada",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "description": "Windows için Dynamic Island tarzı masaüstü uygulaması",
   "main": "src/main.js",
   "scripts": {
+    "prestart": "npm run build:helper",
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "npm run build:helper && electron-builder --win nsis",
+    "build:helper": "helper\\build.cmd"
   },
   "license": "MIT",
   "devDependencies": {
@@ -26,12 +28,12 @@
     },
     "files": [
       "src/**/*",
-      "helper/**/*",
+      "helper/ada-helper.exe",
       "build/icon.png",
       "package.json"
     ],
     "asarUnpack": [
-      "helper/**/*"
+      "helper/ada-helper.exe"
     ],
     "win": {
       "target": [

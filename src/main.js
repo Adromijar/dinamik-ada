@@ -23,6 +23,8 @@ let quitting = false;
 // Chromium'un pencere örtülme takibini kapat: ada başka bir pencereyle (renk seçici, tam ekran oyun)
 // tamamen örtülüp açılınca Windows'ta fare BASMA olayları kayboluyor, düğmeler tıklanmıyordu.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// Ada küçük ve basit: GPU sürecine gerek yok (~150 MB tasarruf), yazılımla çizim yeterli
+app.disableHardwareAcceleration();
 
 // Geliştirme ve kurulu sürüm aynı ayar klasörünü kullansın (%APPDATA%\dinamik-ada)
 app.setPath('userData', path.join(app.getPath('appData'), 'dinamik-ada'));
@@ -58,6 +60,7 @@ const DEFAULTS = {
   idleAlpha: 45,       // fare uzaktayken koyuluk (%)
   hoverAlpha: 70,      // fare üzerindeyken koyuluk (%)
   accent: 'auto',      // 'auto' = duvar kâğıdından; ya da '#rrggbb'
+  shape: 'island',     // 'island' = yüzen hap; 'notch' = üst kenara yapışık çentik
   tint: 30,            // adanın arka planı vurgu rengine ne kadar boyansın (%)
   grad1: '#5e5ce6',    // gradyan başlangıç rengi
   grad2: '#bf5af2',    // gradyan bitiş rengi
@@ -73,6 +76,7 @@ function configPayload() {
     hoverAlpha: settings.hoverAlpha,
     accent: settings.accent,
     tint: settings.tint,
+    shape: settings.shape,
     grad1: settings.grad1,
     grad2: settings.grad2,
     customTools: settings.customTools.map(({ id, name, icon }) => ({ id, name, icon })),
@@ -544,14 +548,11 @@ function updatePresence(immediate = false) {
   else pendingTimer = setTimeout(apply, 120);
 }
 
-// ---------- PowerShell yardımcısı (medya + ses + monitörler) ----------
+// ---------- Derlenmiş yardımcı (medya + ses + monitörler); kaynak: helper/ada-helper.cs ----------
 function startHelper() {
-  const script = path.join(__dirname, '..', 'helper', 'system.ps1').replace('app.asar', 'app.asar.unpacked');
-  helper = spawn(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-SelfPid', String(process.pid)],
-    { windowsHide: true }
-  );
+  const exe = path.join(__dirname, '..', 'helper', 'ada-helper.exe').replace('app.asar', 'app.asar.unpacked');
+  helper = spawn(exe, ['-SelfPid', String(process.pid)], { windowsHide: true });
+  helper.on('error', (e) => console.warn('[helper] başlatılamadı (npm run build:helper?):', e.message));
   const rl = readline.createInterface({ input: helper.stdout });
   rl.on('line', (line) => {
     line = line.replace(/^﻿/, '').trim();
@@ -771,6 +772,7 @@ ipcMain.on('settings:preview', (_e, p) => {
   const look = {};
   if (APPEARANCES.includes(p.appearance)) look.appearance = p.appearance;
   for (const k of ['grad1', 'grad2']) if (HEX.test(p[k])) look[k] = p[k];
+  if (p.shape === 'island' || p.shape === 'notch') look.shape = p.shape;
   for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
   if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
   send('config', { ...configPayload(), ...look });
@@ -785,6 +787,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   if (HEX.test(s.grad1)) settings.grad1 = s.grad1;
   if (HEX.test(s.grad2)) settings.grad2 = s.grad2;
   settings.customTools = cleanCustomTools(s.customTools);
+  settings.shape = s.shape === 'notch' ? 'notch' : 'island';
   settings.idleAlpha = Math.max(10, Math.min(100, Math.round(Number(s.idleAlpha) || 45)));
   settings.hoverAlpha = Math.max(10, Math.min(100, Math.round(Number(s.hoverAlpha) || 70)));
   settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';
@@ -989,6 +992,11 @@ app.whenReady().then(() => {
   setInterval(sampleStats, 2000);
   setInterval(pointerPoll, 40); // ~25 kez/sn, çok ucuz (tek bir imleç konumu okuması)
   setInterval(watchdog, 10000);
+  // Boştayken (fare adada değilken) tüm süreçlerin çalışma kümesini boşalt
+  setInterval(() => {
+    if (interactive) return;
+    helperCommand('trim ' + app.getAppMetrics().map((m) => m.pid).join(' '));
+  }, 60000);
   app.on('child-process-gone', (_e, d) => log('alt süreç bitti', d.type, d.reason, d.exitCode));
   setInterval(pollClipboard, 1200);
   setInterval(() => sendWallpaper(false), 30000); // duvar kâğıdı değişti mi?

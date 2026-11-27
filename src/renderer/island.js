@@ -211,6 +211,7 @@ function applyLook() {
   const glassOn = c.appearance === 'glass' && !!S.wallBlur;
   document.body.classList.toggle('glass-on', glassOn);
   for (const st of ['gradient', 'fade']) document.body.classList.toggle('style-' + st, c.appearance === st);
+  document.body.classList.toggle('shape-notch', c.shape === 'notch');
   root.setProperty('--g1', c.grad1 || '#5e5ce6');
   root.setProperty('--g2', c.grad2 || '#bf5af2');
   if (glassOn) for (const gl of document.querySelectorAll('.glass')) gl.style.backgroundImage = `url(${S.wallBlur})`;
