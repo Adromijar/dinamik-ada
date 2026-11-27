@@ -36,6 +36,7 @@ const ICON = {
   ocr: P('M4 4h5V2H4a2 2 0 0 0-2 2v5h2V4zm16-2h-5v2h5v5h2V4a2 2 0 0 0-2-2zM4 15H2v5a2 2 0 0 0 2 2h5v-2H4v-5zm16 5h-5v2h5a2 2 0 0 0 2-2v-5h-2v5zM7 7h10v2.5h-2V9h-2v6h1.5v2h-5v-2H11V9H9v.5H7z'),
   bt: P('M17.7 7.7 12 2h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3 4.3-4.3zM13 5.8l1.9 1.9L13 9.6V5.8zm1.9 10.5L13 18.2v-3.8l1.9 1.9z'),
   btOff: P('M13 5.8l1.9 1.9-1.6 1.6 1.4 1.4 3-3L12 2h-1v5l2 2V5.8zM5.4 4 4 5.4l6.6 6.6L5 17.6 6.4 19l4.6-4.6V22h1l4.3-4.3 2.3 2.3 1.4-1.4L5.4 4zm7.6 14.2v-3.8l1.9 1.9L13 18.2z'),
+  ram: P('M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1v2h-2v-2h-2v2h-2v-2h-2v2H9v-2H7v2H5v-2H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm1 2v6h14V9H5zm2 1h2v4H7zm4 0h2v4h-2zm4 0h2v4h-2z'),
   check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
@@ -348,6 +349,7 @@ const TOOLS = {
   notes: { label: 'Not', icon: 'notes', title: 'Notlar', run: () => showPage('notes') },
   mic: { label: 'Mikrofon', icon: 'mic', title: 'Mikrofonu sustur / aç (tüm uygulamalar)', run: () => bridge.tool('mic') },
   ocr: { label: 'Metin', icon: 'ocr', title: 'Ekrandan metin kopyala (alan seç)', run: () => { S.hovered = false; render(); bridge.tool('ocr'); } },
+  ram: { label: 'RAM', icon: 'ram', title: 'RAM boşalt (tüm uygulamaların kullanılmayan belleği)', run: freeRam },
   power: { label: 'Kapat', icon: 'power', title: 'Kapatma / uyku zamanlayıcısı', run: () => showPage('power') },
 };
 function renderTools() {
@@ -581,12 +583,13 @@ function onVolume(v) {
   if (!S.draggingVol) $('s-vol').value = Math.round(v.level * 100);
   $('s-vol').style.setProperty('--v', $('s-vol').value + '%');
   $('s-mute').innerHTML = v.muted || v.level === 0 ? ICON.mute : v.level < 0.5 ? ICON.volLow : ICON.vol;
+  if (!S.draggingVol) $('s-volv').textContent = '%' + (v.muted ? 0 : Math.round(v.level * 100));
   if (changed && !S.draggingVol) showVolumeHud();
 }
 const vol = $('s-vol');
 vol.addEventListener('pointerdown', () => (S.draggingVol = true));
 vol.addEventListener('pointerup', () => setTimeout(() => (S.draggingVol = false), 400));
-vol.addEventListener('input', () => { vol.style.setProperty('--v', vol.value + '%'); bridge.setVolume(vol.value / 100); });
+vol.addEventListener('input', () => { vol.style.setProperty('--v', vol.value + '%'); $('s-volv').textContent = '%' + vol.value; bridge.setVolume(vol.value / 100); });
 $('s-mute').onclick = () => bridge.toggleMute();
 $('s-out').innerHTML = ICON.speaker;
 $('s-out').onclick = () => { bridge.tool('outs'); showPage('audio'); };
@@ -1043,6 +1046,15 @@ function renderBt() {
 }
 $('s-bt').onclick = () => S.radios && bridge.tool('radio', { kind: 'bt', on: S.radios.bt !== 'on' });
 $('s-net').onclick = () => S.radios && S.radios.wifi !== 'none' && bridge.tool('radio', { kind: 'wifi', on: S.radios.wifi !== 'on' });
+
+// ---------- RAM boşaltma ----------
+function freeRam() {
+  const t = document.querySelector('.tile[data-tool="ram"]');
+  if (t) { t.classList.add('busy'); t.querySelector('.t-lb').textContent = '…'; setTimeout(() => { t.classList.remove('busy'); t.querySelector('.t-lb').textContent = 'RAM'; }, 2500); }
+  bridge.tool('ram');
+}
+document.querySelector('#x-stats .stat:nth-child(2)').onclick = freeRam;
+document.querySelector('#x-stats .stat:nth-child(2)').title = 'Tıkla: RAM boşalt';
 
 // ---------- Mikrofon ----------
 function onMic(m) {

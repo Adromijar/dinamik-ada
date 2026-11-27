@@ -11,7 +11,7 @@ const ical = require('node-ical');
 const WIN_W = 760; // araç kutucukları tek satırda yana genişleyebilsin (14 kutucuğa kadar)
 const WIN_H = 540;
 const ANIMS = ['none', 'flow', 'shimmer', 'pulse'];
-const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power'];
+const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
 const API_PORT = 47800;
 
 let win = null;
@@ -404,6 +404,9 @@ ipcMain.on('tool', (_e, name, arg) => {
     case 'radio':
       if (arg && (arg.kind === 'wifi' || arg.kind === 'bt')) helperCommand(`radio ${arg.kind} ${arg.on ? 'on' : 'off'}`);
       break;
+    case 'ram':
+      if (!ramBefore) { ramBefore = os.freemem(); helperCommand('trimall'); }
+      break;
     case 'btdevs':
       helperCommand('btdevs');
       break;
@@ -679,6 +682,7 @@ function startHelper() {
       updatePresence();
     } else if (msg.type === 'net') onNet(msg);
     else if (msg.type === 'ocr') onOcr(msg);
+    else if (msg.type === 'trimmed') onTrimmed();
     else {
       if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
       if (['mic', 'volume', 'radios'].includes(msg.type)) lastSys[msg.type] = msg;
@@ -693,6 +697,19 @@ function startHelper() {
     console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);
     setTimeout(startHelper, delay);
   });
+}
+
+// ---------- RAM boşaltma ----------
+let ramBefore = 0;
+function onTrimmed() {
+  // Windows boşalan sayfaları bir anda serbest bırakır; kısa bekleyip farkı ölç
+  setTimeout(() => {
+    const freed = Math.max(0, os.freemem() - ramBefore);
+    ramBefore = 0;
+    const txt = freed >= 1073741824 ? (freed / 1073741824).toFixed(1).replace('.', ',') + ' GB' : Math.round(freed / 1048576) + ' MB';
+    send('notify', { title: 'RAM boşaltıldı', body: `${txt} serbest bırakıldı`, icon: 'ram', color: '#30d158', duration: 3500 });
+    sampleStats();
+  }, 600);
 }
 
 function onOcr(msg) {

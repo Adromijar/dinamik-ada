@@ -644,7 +644,7 @@ public static class Program {
             Emit("{\"type\":\"net\",\"rx\":" + rx + ",\"tx\":" + tx + "}");
             return;
         }
-        if (line.StartsWith("trim")) {
+        if (line.StartsWith("trim ")) { // "trimall" aşağıda
             // Boştayken çalışma kümesini boşalt (Görev Yöneticisi'ndeki bellek düşer; gerekince sayfalar geri gelir)
             foreach (var part in line.Substring(4).Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries)) {
                 int pid; if (!int.TryParse(part, out pid)) continue;
@@ -653,6 +653,20 @@ public static class Program {
             }
             GC.Collect();
             EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
+            return;
+        }
+        if (line == "trimall") {
+            // Tüm süreçlerin çalışma kümesini boşalt (erişilebilenler; yönetici süreçleri atlanır).
+            // Sayfalar bekleme listesine geçer; gerekince geri gelir, veri kaybı olmaz.
+            int n = 0;
+            foreach (var p in System.Diagnostics.Process.GetProcesses()) {
+                try {
+                    IntPtr h = OpenProcess(0x0100 | 0x0400, false, p.Id);
+                    if (h != IntPtr.Zero) { if (EmptyWorkingSet(h)) n++; CloseHandle(h); }
+                } catch { }
+                finally { p.Dispose(); }
+            }
+            Emit("{\"type\":\"trimmed\",\"count\":" + n + "}");
             return;
         }
         if (line == "mute") { AdaVolume.ToggleMute(); forceMedia = true; return; }
