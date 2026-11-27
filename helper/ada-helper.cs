@@ -206,6 +206,65 @@ public static class AdaWin {
     }
 }
 
+// Adanın arkasındaki gerçek akrilik cam. Electron'un akriliği odak dışındayken griye düşüyor
+// (ve GPU kapalıyken katmanlı pencere bulanıklık almıyor); bu eski API odaktan bağımsız çalışır.
+public static class AdaGlass {
+    delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WNDCLASS { public uint style; public WndProc proc; public int cls, wnd; public IntPtr inst, icon, cursor, bg; public string menu, name; }
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags, Color, Anim; }
+    [StructLayout(LayoutKind.Sequential)] struct WCAD { public int Attr; public IntPtr Data; public int Size; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WNDCLASS c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+    [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr h, ref WCAD d);
+    [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int i);
+
+    static WndProc proc; static IntPtr hwnd = IntPtr.Zero;
+
+    static void Create() {
+        var ready = new ManualResetEvent(false);
+        var t = new Thread(() => {
+            proc = DefWindowProcW;
+            var wc = new WNDCLASS { proc = proc, name = "AdaGlass", bg = GetStockObject(4) /* siyah = DWM için saydam */ };
+            RegisterClassW(ref wc);
+            // POPUP; NOACTIVATE | TOOLWINDOW | TRANSPARENT (tıklamalar geçer) | TOPMOST
+            hwnd = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x8, "AdaGlass", "", 0x80000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            ready.Set();
+            MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref m);
+        });
+        t.IsBackground = true; t.Start();
+        ready.WaitOne();
+    }
+
+    // Akrilik ancak pencere görünürken uygulanırsa tutuyor (gizliyken uygulanınca düz siyah kalıyor)
+    static bool styled = false;
+    static void Style() {
+            // Ton neredeyse sıfır: koyuluğu ada (CSS) verir. Yuvarlak köşe (DWMWA 33) bulanıklığı kapattığı için yok;
+            // pencere bölgesi (SetWindowRgn) de bulanıklığı kırpmıyor → köşeler kare.
+            var ap = new AccentPolicy { State = 4 /* ACRYLICBLURBEHIND */, Flags = 2, Color = 0x01808080 };
+            int size = Marshal.SizeOf(ap); IntPtr p = Marshal.AllocHGlobal(size); Marshal.StructureToPtr(ap, p, false);
+            var d = new WCAD { Attr = 19, Data = p, Size = size }; SetWindowCompositionAttribute(hwnd, ref d); Marshal.FreeHGlobal(p);
+            styled = true;
+    }
+
+    // "glass off"  |  "glass <adaHwnd> x y w h" (fiziksel piksel)
+    public static void Command(string line) {
+        var a = line.Split(' ');
+        if (a.Length < 6) { if (hwnd != IntPtr.Zero) ShowWindow(hwnd, 0); return; }
+        if (hwnd == IntPtr.Zero) Create();
+        long island = long.Parse(a[1]);
+        // Adanın hemen altına yerleştir: üstünde ada, altında diğer her şey
+        SetWindowPos(hwnd, new IntPtr(island), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4]), int.Parse(a[5]), 0x0010 | 0x0040);
+        if (!styled) Style();
+    }
+}
+
 // stdin'i arka plan iş parçacığında okur (PowerShell 5.1'de async okuma bloklar)
 public static class AdaInput {
     static readonly System.Collections.Concurrent.ConcurrentQueue<string> q = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -215,7 +274,11 @@ public static class AdaInput {
             try {
                 var r = new System.IO.StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false));
                 string line;
-                while ((line = r.ReadLine()) != null) q.Enqueue(line);
+                while ((line = r.ReadLine()) != null) {
+                    // Cam komutları animasyonu takip etmeli: 200 ms'lik döngüyü beklemeden hemen uygula
+                    if (line.StartsWith("glass")) { try { AdaGlass.Command(line); } catch { } }
+                    else q.Enqueue(line);
+                }
             } catch { }
             Closed = true;
         });
@@ -361,8 +424,8 @@ public static class Program {
     public static int Main(string[] args) {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-SelfPid") int.TryParse(args[i + 1], out AdaWin.SelfPid);
+        AdaWin.InitDpi(); // cam penceresi fiziksel pikselle konumlanır; stdin okunmadan önce
         AdaInput.Start();
-        AdaWin.InitDpi();
         AdaWin.StartWatcher();
         mgr = Await(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
         Emit("{\"type\":\"ready\"}");

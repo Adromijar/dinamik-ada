@@ -174,26 +174,20 @@ ipcMain.on('hit', (_e, rects) => {
 });
 
 // ---------- Gerçek cam: adanın arkasında onunla birlikte boyutlanan akrilik pencere ----------
-// shortcut: Windows akrilik arka planı pencere şekline kırpılmıyor; köşeler hap değil ~8 px yuvarlak dikdörtgen.
-let glassWin = null;
+// Pencereyi yardımcı (ada-helper) çizer: Electron'un akriliği odak dışındayken düz griye düşüyor.
+// shortcut: Windows bulanıklığı pencere şekline kırpmıyor; cam modunda köşeler kare.
+let lastGlass = '';
 let previewAppearance = null; // Ayarlar'da kaydedilmemiş önizleme
 function updateGlass() {
   const r = hitRects[0];
   const on = (previewAppearance || settings.appearance) === 'glass' && !parked && r && win && !win.isDestroyed();
-  if (!on) { if (glassWin && glassWin.isVisible()) glassWin.hide(); return; }
-  if (!glassWin) {
-    glassWin = new BrowserWindow({
-      width: r.w, height: r.h, frame: false, show: false, skipTaskbar: true, resizable: false, movable: false,
-      focusable: false, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'acrylic',
-      webPreferences: { backgroundThrottling: true },
-    });
-    glassWin.setIgnoreMouseEvents(true);
-    glassWin.setAlwaysOnTop(true, 'screen-saver');
-    glassWin.loadURL('data:text/html,<body style="margin:0;background:transparent">');
+  let cmd = 'glass off';
+  if (on) {
+    const b = win.getBounds();
+    const p = screen.dipToScreenRect(win, { x: b.x + r.x, y: b.y + r.y, width: Math.max(1, r.w), height: Math.max(1, r.h) });
+    cmd = `glass ${win.getNativeWindowHandle().readBigUInt64LE()} ${p.x} ${p.y} ${p.width} ${p.height}`;
   }
-  const b = win.getBounds();
-  glassWin.setBounds({ x: b.x + r.x, y: b.y + r.y, width: Math.max(1, r.w), height: Math.max(1, r.h) });
-  if (!glassWin.isVisible()) { glassWin.showInactive(); win.moveTop(); } // ada camın üstünde kalsın
+  if (cmd !== lastGlass) { lastGlass = cmd; helperCommand(cmd); }
 }
 function pointerPoll() {
   if (!win || win.isDestroyed() || parked || !win.isVisible()) {
@@ -577,6 +571,7 @@ function updatePresence(immediate = false) {
 function startHelper() {
   const exe = path.join(__dirname, '..', 'helper', 'ada-helper.exe').replace('app.asar', 'app.asar.unpacked');
   helper = spawn(exe, ['-SelfPid', String(process.pid)], { windowsHide: true });
+  lastGlass = ''; setTimeout(updateGlass, 500); // yeni yardımcı camı bilmiyor
   helper.on('error', (e) => console.warn('[helper] başlatılamadı (npm run build:helper?):', e.message));
   const rl = readline.createInterface({ input: helper.stdout });
   rl.on('line', (line) => {

@@ -125,6 +125,11 @@ function computeState() {
 let current = null;
 function render() {
   const st = computeState();
+  // Görünümü ölçmeden önce aç: gizli görünümün genişliği 0 ölçülür (ada/cam/tıklama alanı dar kalırdı)
+  if (st !== current) {
+    for (const [k, id] of Object.entries(VIEW_IDS)) $(id).classList.toggle('active', k === st);
+    current = st;
+  }
   let [w, h, r] = SIZES[st];
   if (st === 'idle') w = Math.max(160, $('v-idle').offsetWidth);
   if (st === 'expanded') {
@@ -147,10 +152,6 @@ function render() {
   bubble.classList.toggle('show', showBubble);
   bubble.style.left = `calc(50% + ${shift + w / 2 + gap}px)`;
 
-  if (st !== current) {
-    for (const [k, id] of Object.entries(VIEW_IDS)) $(id).classList.toggle('active', k === st);
-    current = st;
-  }
   followGlass();
 }
 

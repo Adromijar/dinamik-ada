@@ -74,8 +74,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Çentik: ekranın üst kenarına yapışık, üst köşeler düz */
 body.shape-notch #island { top: 0; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 body.shape-notch #bubble { top: 2px; }
-/* Gerçek cam: arkadaki akrilik pencerenin köşeleriyle aynı (Windows ~8 px) */
-body.real-glass #island { border-radius: 8px !important; }
+/* Gerçek cam: arkadaki bulanıklık penceresi Windows'ta yuvarlatılamıyor, köşeler onunla aynı (kare) */
+body.real-glass #island { border-radius: 0 !important; }
 body.appear #island { animation: appear .55s var(--spring); }
 @keyframes appear { from { width: 40px; height: 20px; opacity: 0; } }
 #island.pulse { animation: pulse .9s var(--ease) 3; }
