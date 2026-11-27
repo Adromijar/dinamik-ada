@@ -170,7 +170,31 @@ let hitRects = [];
 let forcePointerSync = false;
 ipcMain.on('hit', (_e, rects) => {
   if (Array.isArray(rects)) hitRects = rects.filter((r) => r && isFinite(r.x) && isFinite(r.y) && isFinite(r.w) && isFinite(r.h));
+  updateGlass();
 });
+
+// ---------- Gerçek cam: adanın arkasında onunla birlikte boyutlanan akrilik pencere ----------
+// shortcut: Windows akrilik arka planı pencere şekline kırpılmıyor; köşeler hap değil ~8 px yuvarlak dikdörtgen.
+let glassWin = null;
+let previewAppearance = null; // Ayarlar'da kaydedilmemiş önizleme
+function updateGlass() {
+  const r = hitRects[0];
+  const on = (previewAppearance || settings.appearance) === 'glass' && !parked && r && win && !win.isDestroyed();
+  if (!on) { if (glassWin && glassWin.isVisible()) glassWin.hide(); return; }
+  if (!glassWin) {
+    glassWin = new BrowserWindow({
+      width: r.w, height: r.h, frame: false, show: false, skipTaskbar: true, resizable: false, movable: false,
+      focusable: false, hasShadow: false, backgroundColor: '#00000000', backgroundMaterial: 'acrylic',
+      webPreferences: { backgroundThrottling: true },
+    });
+    glassWin.setIgnoreMouseEvents(true);
+    glassWin.setAlwaysOnTop(true, 'screen-saver');
+    glassWin.loadURL('data:text/html,<body style="margin:0;background:transparent">');
+  }
+  const b = win.getBounds();
+  glassWin.setBounds({ x: b.x + r.x, y: b.y + r.y, width: Math.max(1, r.w), height: Math.max(1, r.h) });
+  if (!glassWin.isVisible()) { glassWin.showInactive(); win.moveTop(); } // ada camın üstünde kalsın
+}
 function pointerPoll() {
   if (!win || win.isDestroyed() || parked || !win.isVisible()) {
     if (interactive) setInteractive(false);
@@ -492,6 +516,7 @@ function parkWindow() {
   win.setOpacity(0);
   win.setBounds({ x: -32000, y: -32000, width: WIN_W, height: WIN_H });
   currentDisplayId = null;
+  updateGlass();
 }
 function unparkWindow(display) {
   parked = false;
@@ -735,7 +760,9 @@ function openSettings() {
   settingsWin.once('ready-to-show', () => bringToFront(settingsWin));
   settingsWin.on('closed', () => {
     settingsWin = null;
+    previewAppearance = null;
     send('config', configPayload()); // kaydedilmemiş önizleme varsa geri al
+    updateGlass();
   });
   send('collapse'); // genişlemiş ada ayar penceresinin üstünü kapatmasın
 }
@@ -770,15 +797,16 @@ ipcMain.handle('settings:browse', async (_e, kind) => {
 // Ayarlar penceresinden canlı önizleme (kaydetmeden adaya uygula)
 ipcMain.on('settings:preview', (_e, p) => {
   const look = {};
-  if (APPEARANCES.includes(p.appearance)) look.appearance = p.appearance;
+  if (APPEARANCES.includes(p.appearance)) look.appearance = previewAppearance = p.appearance;
   for (const k of ['grad1', 'grad2']) if (HEX.test(p[k])) look[k] = p[k];
   if (p.shape === 'island' || p.shape === 'notch') look.shape = p.shape;
   for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
   if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
   send('config', { ...configPayload(), ...look });
+  updateGlass();
 });
 // Kaydetmeden kapatılırsa kayıtlı görünüme dön
-ipcMain.on('settings:revert', () => send('config', configPayload()));
+ipcMain.on('settings:revert', () => { previewAppearance = null; send('config', configPayload()); updateGlass(); });
 ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
 ipcMain.handle('settings:save', async (_e, s) => {
   const result = { ok: true };
@@ -812,7 +840,9 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
   settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
   saveSettings();
+  previewAppearance = null;
   send('config', configPayload());
+  updateGlass();
   updatePresence(true);
   await refreshWeather();
   const cal = await refreshCalendar();

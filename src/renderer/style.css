@@ -74,6 +74,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Çentik: ekranın üst kenarına yapışık, üst köşeler düz */
 body.shape-notch #island { top: 0; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 body.shape-notch #bubble { top: 2px; }
+/* Gerçek cam: arkadaki akrilik pencerenin köşeleriyle aynı (Windows ~8 px) */
+body.real-glass #island { border-radius: 8px !important; }
 body.appear #island { animation: appear .55s var(--spring); }
 @keyframes appear { from { width: 40px; height: 20px; opacity: 0; } }
 #island.pulse { animation: pulse .9s var(--ease) 3; }
@@ -82,11 +84,6 @@ body.appear #island { animation: appear .55s var(--spring); }
   40% { box-shadow: 0 0 0 4px rgba(255, 159, 10, .55); }
 }
 
-/* Cam: duvar kâğıdının bulanık kopyası, ekrandaki yerine hizalı */
-.glass { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; background-repeat: no-repeat; background-position: center; background-size: cover; display: none; }
-.glass::after { content: ''; position: absolute; inset: 0; background: var(--island-bg); transition: background-color .25s var(--ease); }
-body.glass-on .glass { display: block; }
-body.glass-on #island, body.glass-on #bubble { background: transparent; }
 
 .view {
   position: absolute;

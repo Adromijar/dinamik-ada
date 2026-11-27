@@ -154,52 +154,25 @@ function render() {
   followGlass();
 }
 
-// ---------- Cam efekti ----------
-// Duvar kâğıdının bulanık kopyası, adanın ekrandaki konumuna göre kaydırılır.
-// Yalnızca boyut değişirken (animasyon süresince) her karede hizalanır.
-let glassUntil = 0, glassRaf = 0;
-function syncGlass() {
-  if (!document.body.classList.contains('glass-on')) return;
-  for (const el of [island, bubble]) {
-    const g = el.querySelector('.glass');
-    const r = el.getBoundingClientRect();
-    g.style.left = -(S.geo.dx + r.left) + 'px';
-    g.style.top = -(S.geo.dy + r.top) + 'px';
-  }
-}
-// Boyut animasyonu süresince her karede: cam hizası + tıklama alanı güncellemesi
+// ---------- Görünüm ----------
+// Gerçek cam (akrilik) ana süreçte ayrı bir pencereyle çizilir; burada yalnızca tıklama alanını
+// ve dolayısıyla cam penceresinin boyutunu boyut animasyonu süresince her karede bildiriyoruz.
+let followUntil = 0, followRaf = 0;
 function followGlass() {
-  glassUntil = performance.now() + 700;
-  if (glassRaf) return;
+  followUntil = performance.now() + 700;
+  if (followRaf) return;
   const step = () => {
-    syncGlass();
     sendHits();
-    glassRaf = performance.now() < glassUntil ? requestAnimationFrame(step) : 0;
+    followRaf = performance.now() < followUntil ? requestAnimationFrame(step) : 0;
   };
-  glassRaf = requestAnimationFrame(step);
+  followRaf = requestAnimationFrame(step);
 }
-function onGeometry(g) {
-  S.geo = g;
-  for (const gl of document.querySelectorAll('.glass')) {
-    gl.style.width = g.dw + 'px';
-    gl.style.height = g.dh + 'px';
-  }
-  followGlass();
-}
+function onGeometry(g) { S.geo = g; followGlass(); }
+// Duvar kâğıdı yalnızca otomatik vurgu rengi için kullanılır
 function onWallpaper(dataUrl) {
-  if (!dataUrl) { S.wallBlur = null; S.wallAccent = null; applyLook(); return; }
+  if (!dataUrl) { S.wallAccent = null; applyLook(); return; }
   const img = new Image();
-  img.onload = () => {
-    // Küçük tuvalde bir kez bulanıklaştır (CSS filtresi her karede çalışmasın)
-    const c = document.createElement('canvas');
-    c.width = 240; c.height = Math.max(1, Math.round(240 * img.naturalHeight / img.naturalWidth));
-    const x = c.getContext('2d');
-    x.filter = 'blur(7px) saturate(1.5)';
-    x.drawImage(img, -12, -12, c.width + 24, c.height + 24);
-    S.wallBlur = c.toDataURL('image/jpeg', 0.85);
-    S.wallAccent = vividColor(img);
-    applyLook();
-  };
+  img.onload = () => { S.wallAccent = vividColor(img); applyLook(); };
   img.src = dataUrl;
 }
 function applyLook() {
@@ -208,13 +181,11 @@ function applyLook() {
   root.setProperty('--idle-alpha', (c.idleAlpha / 100).toFixed(2));
   root.setProperty('--hover-alpha', (c.hoverAlpha / 100).toFixed(2));
   root.setProperty('--tint', ((c.tint ?? 30) / 100).toFixed(2));
-  const glassOn = c.appearance === 'glass' && !!S.wallBlur;
-  document.body.classList.toggle('glass-on', glassOn);
+  document.body.classList.toggle('real-glass', c.appearance === 'glass');
   for (const st of ['gradient', 'fade']) document.body.classList.toggle('style-' + st, c.appearance === st);
   document.body.classList.toggle('shape-notch', c.shape === 'notch');
   root.setProperty('--g1', c.grad1 || '#5e5ce6');
   root.setProperty('--g2', c.grad2 || '#bf5af2');
-  if (glassOn) for (const gl of document.querySelectorAll('.glass')) gl.style.backgroundImage = `url(${S.wallBlur})`;
   // Otomatik vurgu: gradyan temasında gradyanın ilk rengi, değilse duvar kâğıdından
   const ui = c.accent !== 'auto' ? c.accent : c.appearance === 'gradient' ? (c.grad1 || '#5e5ce6') : S.wallAccent ? `rgb(${S.wallAccent.join(',')})` : '#0a84ff';
   root.setProperty('--ui', ui);
