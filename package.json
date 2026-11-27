@@ -1,7 +1,7 @@
 {
   "name": "dinamik-ada",
-  "version": "0.3.4",
-  "description": "Windows iÃƒÂ§in Dynamic Island tarzÃ„Â± masaÃƒÂ¼stÃƒÂ¼ uygulamasÃ„Â±",
+  "version": "0.3.5",
+  "description": "Windows iÃƒÆ’Ã‚Â§in Dynamic Island tarzÃƒâ€Ã‚Â± masaÃƒÆ’Ã‚Â¼stÃƒÆ’Ã‚Â¼ uygulamasÃƒâ€Ã‚Â±",
   "main": "src/main.js",
   "scripts": {
     "prestart": "npm run build:helper",

@@ -243,7 +243,12 @@ function sendHits() {
   if (!bridge.setHitRects) return;
   const rects = [island, bubble]
     .filter((el) => el === island || el.classList.contains('show'))
-    .map((el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; });
+    .map((el) => {
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      // Köşe yarıçapı ve çentik (üst köşeler düz) bilgisi cam penceresinin kırpması için
+      const r = Math.min(parseFloat(cs.borderBottomLeftRadius) || 0, b.height / 2, b.width / 2);
+      return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(r), n: (parseFloat(cs.borderTopLeftRadius) || 0) < 1 ? 1 : 0 };
+    });
   const key = JSON.stringify(rects);
   if (key !== lastHits) { lastHits = key; bridge.setHitRects(rects); }
 }

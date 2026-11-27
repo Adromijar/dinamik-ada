@@ -206,63 +206,97 @@ public static class AdaWin {
     }
 }
 
-// Adanın arkasındaki gerçek akrilik cam. Electron'un akriliği odak dışındayken griye düşüyor
-// (ve GPU kapalıyken katmanlı pencere bulanıklık almıyor); bu eski API odaktan bağımsız çalışır.
+// Adanın arkasındaki gerçek cam: Windows.UI.Composition HostBackdropBrush + yuvarlak kırpma.
+// Electron'un akriliği odak dışındayken griye düşüyor, eski SetWindowCompositionAttribute ise
+// köşe yuvarlatmayı desteklemiyordu; Composition ile istenen yarıçapta (hap / çentik) kırpılır.
+[ComImport, Guid("29E691FA-4567-4DCA-B319-D0F207EB6807"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ICompositorDesktopInterop {
+    void CreateDesktopWindowTarget(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool topmost, [MarshalAs(UnmanagedType.IInspectable)] out object target);
+}
+
 public static class AdaGlass {
     delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct WNDCLASS { public uint style; public WndProc proc; public int cls, wnd; public IntPtr inst, icon, cursor, bg; public string menu, name; }
     [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
-    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags, Color, Anim; }
-    [StructLayout(LayoutKind.Sequential)] struct WCAD { public int Attr; public IntPtr Data; public int Size; }
+    [StructLayout(LayoutKind.Sequential)] struct DQOptions { public int dwSize, threadType, apartmentType; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WNDCLASS c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
     [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
     [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
-    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr h, ref WCAD d);
-    [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int i);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    [DllImport("CoreMessaging.dll")] static extern int CreateDispatcherQueueController(DQOptions o, [MarshalAs(UnmanagedType.IUnknown)] out object ctrl);
 
+    const uint WM_APP = 0x8000;
     static WndProc proc; static IntPtr hwnd = IntPtr.Zero;
+    static object dq; static Windows.UI.Composition.Compositor comp; static Windows.UI.Composition.CompositionTarget target;
+    static Windows.UI.Composition.ContainerVisual root; static Windows.UI.Composition.SpriteVisual sprite;
+    static Windows.UI.Composition.CompositionRoundedRectangleGeometry geo;
+    static volatile string pending;
 
     static void Create() {
         var ready = new ManualResetEvent(false);
         var t = new Thread(() => {
-            proc = DefWindowProcW;
-            var wc = new WNDCLASS { proc = proc, name = "AdaGlass", bg = GetStockObject(4) /* siyah = DWM için saydam */ };
+            // Composition bir DispatcherQueue ister (Win32 süreçte kendimiz kurarız)
+            CreateDispatcherQueueController(new DQOptions { dwSize = 12, threadType = 2 /* CURRENT */, apartmentType = 2 /* STA */ }, out dq);
+            proc = Proc;
+            var wc = new WNDCLASS { proc = proc, name = "AdaGlass" };
             RegisterClassW(ref wc);
-            // POPUP; NOACTIVATE | TOOLWINDOW | TRANSPARENT (tıklamalar geçer) | TOPMOST
-            hwnd = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x8, "AdaGlass", "", 0x80000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            // POPUP; NOACTIVATE | TOOLWINDOW | TRANSPARENT (tıklamalar geçer) | TOPMOST | NOREDIRECTIONBITMAP
+            hwnd = CreateWindowExW(0x08000000 | 0x80 | 0x20 | 0x8 | 0x00200000, "AdaGlass", "", 0x80000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            int on = 1; DwmSetWindowAttribute(hwnd, 17 /* DWMWA_USE_HOSTBACKDROPBRUSH */, ref on, 4);
+            comp = new Windows.UI.Composition.Compositor();
+            object tgt; ((ICompositorDesktopInterop)(object)comp).CreateDesktopWindowTarget(hwnd, false, out tgt);
+            target = (Windows.UI.Composition.CompositionTarget)tgt;
+            root = comp.CreateContainerVisual();
+            sprite = comp.CreateSpriteVisual();
+            sprite.Brush = comp.CreateHostBackdropBrush();
+            root.Children.InsertAtTop(sprite);
+            geo = comp.CreateRoundedRectangleGeometry();
+            root.Clip = comp.CreateGeometricClip(geo);
+            target.Root = root;
             ready.Set();
             MSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref m);
         });
-        t.IsBackground = true; t.Start();
+        t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start();
         ready.WaitOne();
     }
 
-    // Akrilik ancak pencere görünürken uygulanırsa tutuyor (gizliyken uygulanınca düz siyah kalıyor)
-    static bool styled = false;
-    static void Style() {
-            // Alfa ~0'da tonun parlaklığı zemine eklenir: 0x80 gri siyah masaüstünü griye boyuyordu,
-            // 0x28 siyah zeminde koyu kalır, renkli içerik bulanık görünür. Yuvarlak köşe (DWMWA 33)
-            // bulanıklığı kapattığı için yok; SetWindowRgn de kırpmıyor → köşeler kare.
-            var ap = new AccentPolicy { State = 4 /* ACRYLICBLURBEHIND */, Flags = 2, Color = 0x01282828 };
-            int size = Marshal.SizeOf(ap); IntPtr p = Marshal.AllocHGlobal(size); Marshal.StructureToPtr(ap, p, false);
-            var d = new WCAD { Attr = 19, Data = p, Size = size }; SetWindowCompositionAttribute(hwnd, ref d); Marshal.FreeHGlobal(p);
-            styled = true;
+    // Composition nesneleri yalnızca kendi iş parçacığında değiştirilir: stdin → PostMessage → burası
+    static IntPtr Proc(IntPtr h, uint msg, IntPtr w, IntPtr l) {
+        if (msg == WM_APP) {
+            try { Apply(pending); } catch (Exception e) { Program.Emit("{\"type\":\"error\",\"where\":\"glass\",\"message\":" + Program.J(e.Message) + "}"); }
+            return IntPtr.Zero;
+        }
+        return DefWindowProcW(h, msg, w, l);
     }
 
-    // "glass off"  |  "glass <adaHwnd> x y w h" (fiziksel piksel)
-    public static void Command(string line) {
-        var a = line.Split(' ');
-        if (a.Length < 6) { if (hwnd != IntPtr.Zero) ShowWindow(hwnd, 0); return; }
-        if (hwnd == IntPtr.Zero) Create();
-        long island = long.Parse(a[1]);
+    static void Apply(string line) {
+        var a = (line ?? "").Split(' ');
+        if (a.Length < 6) { ShowWindow(hwnd, 0); return; }
+        int x = int.Parse(a[2]), y = int.Parse(a[3]), w = int.Parse(a[4]), hh = int.Parse(a[5]);
+        float r = a.Length > 6 ? float.Parse(a[6], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        bool notch = a.Length > 7 && a[7] == "1";
+        sprite.Size = new System.Numerics.Vector2(w, hh);
+        root.Size = sprite.Size;
+        geo.CornerRadius = new System.Numerics.Vector2(r, r);
+        // Çentik: üst köşeler düz — yuvarlak dikdörtgeni yarıçap kadar yukarı taşırıp pencere kenarıyla kes
+        geo.Offset = new System.Numerics.Vector2(0, notch ? -r : 0);
+        geo.Size = new System.Numerics.Vector2(w, notch ? hh + r : hh);
         // Adanın hemen altına yerleştir: üstünde ada, altında diğer her şey
-        SetWindowPos(hwnd, new IntPtr(island), int.Parse(a[2]), int.Parse(a[3]), int.Parse(a[4]), int.Parse(a[5]), 0x0010 | 0x0040);
-        if (!styled) Style();
+        SetWindowPos(hwnd, new IntPtr(long.Parse(a[1])), x, y, w, hh, 0x0010 | 0x0040);
+    }
+
+    // "glass off"  |  "glass <adaHwnd> x y w h <yarıçap> <çentik 0|1>" (fiziksel piksel)
+    public static void Command(string line) {
+        if (line.Split(' ').Length < 6 && hwnd == IntPtr.Zero) return;
+        if (hwnd == IntPtr.Zero) Create();
+        pending = line;
+        PostMessage(hwnd, WM_APP, IntPtr.Zero, IntPtr.Zero);
     }
 }
 
@@ -305,7 +339,7 @@ public static class Program {
         return op.GetResults();
     }
 
-    static string J(string s) {
+    public static string J(string s) {
         if (s == null) return "null";
         var b = new System.Text.StringBuilder("\"");
         foreach (char c in s) {
@@ -316,7 +350,7 @@ public static class Program {
         return b.Append('"').ToString();
     }
     static string N(double d) { return d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture); }
-    static void Emit(string json) { lock (Console.Out) { Console.Out.WriteLine(json); Console.Out.Flush(); } }
+    public static void Emit(string json) { lock (Console.Out) { Console.Out.WriteLine(json); Console.Out.Flush(); } }
 
     static GlobalSystemMediaTransportControlsSession GetSession() {
         var sessions = mgr.GetSessions();

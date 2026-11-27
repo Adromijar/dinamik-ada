@@ -174,8 +174,8 @@ ipcMain.on('hit', (_e, rects) => {
 });
 
 // ---------- Gerçek cam: adanın arkasında onunla birlikte boyutlanan akrilik pencere ----------
-// Pencereyi yardımcı (ada-helper) çizer: Electron'un akriliği odak dışındayken düz griye düşüyor.
-// shortcut: Windows bulanıklığı pencere şekline kırpmıyor; cam modunda köşeler kare.
+// Pencereyi yardımcı (ada-helper) Composition API ile çizer ve adanın köşe yarıçapıyla kırpar;
+// Electron'un akriliği odak dışındayken düz griye düşüyor.
 let lastGlass = '';
 let previewAppearance = null; // Ayarlar'da kaydedilmemiş önizleme
 function updateGlass() {
@@ -185,7 +185,8 @@ function updateGlass() {
   if (on) {
     const b = win.getBounds();
     const p = screen.dipToScreenRect(win, { x: b.x + r.x, y: b.y + r.y, width: Math.max(1, r.w), height: Math.max(1, r.h) });
-    cmd = `glass ${win.getNativeWindowHandle().readBigUInt64LE()} ${p.x} ${p.y} ${p.width} ${p.height}`;
+    const radius = Math.round((Number(r.r) || 0) * p.width / Math.max(1, r.w)); // DIP → fiziksel piksel
+    cmd = `glass ${win.getNativeWindowHandle().readBigUInt64LE()} ${p.x} ${p.y} ${p.width} ${p.height} ${radius} ${r.n ? 1 : 0}`;
   }
   if (cmd !== lastGlass) { lastGlass = cmd; helperCommand(cmd); }
 }
