@@ -13,6 +13,7 @@
     <!-- Boşta: hava durumu + tarih/saat + sistem -->
     <div class="view row" id="v-idle">
       <span class="wx" data-wx></span>
+      <span class="mic-ind" data-mic hidden title="Mikrofon kapalı"></span>
       <span class="clock num" data-clock>--:--:--</span>
       <span class="mini-stats num" id="idle-stats"></span>
       <span id="idle-batt" class="batt-mini"></span>
@@ -23,6 +24,7 @@
       <div class="c-left">
         <img id="c-art" class="art-sm" alt="">
         <span class="wx" data-wx></span>
+        <span class="mic-ind" data-mic hidden title="Mikrofon kapalı"></span>
       </div>
       <span class="clock num" data-clock>--:--:--</span>
       <div class="bars" id="c-bars"><i></i><i></i><i></i><i></i><i></i></div>
@@ -171,6 +173,32 @@
             <button class="k op eq" data-k="=">=</button>
           </div>
         </div>
+      </div>
+
+      <!-- Ses çıkışı -->
+      <div class="page" id="p-audio" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Ses çıkışı</span><span class="spacer"></span></div>
+        <div class="clip-list" id="out-list"></div>
+      </div>
+
+      <!-- Kapatma / uyku zamanlayıcısı -->
+      <div class="page" id="p-power" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Kapatma zamanlayıcısı</span><span class="spacer"></span></div>
+        <div class="t-big num" id="pw-time">—</div>
+        <div class="muted small center" id="pw-sub"></div>
+        <div id="pw-actions" class="chips center">
+          <button class="chip" data-act="shutdown">Kapat</button>
+          <button class="chip" data-act="sleep">Uyut</button>
+        </div>
+        <div id="pw-presets" class="chips center">
+          <button class="chip" data-min="15">15 dk</button>
+          <button class="chip" data-min="30">30 dk</button>
+          <button class="chip" data-min="45">45 dk</button>
+          <button class="chip" data-min="60">1 sa</button>
+          <button class="chip" data-min="90">1,5 sa</button>
+          <button class="chip" data-min="120">2 sa</button>
+        </div>
+        <div class="chips center"><button class="chip danger" id="pw-cancel" hidden>İptal et</button></div>
       </div>
 
       <!-- Notlar -->

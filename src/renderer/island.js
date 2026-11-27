@@ -29,6 +29,12 @@ const ICON = {
   awake: P('M18.5 3H6a2 2 0 0 0-2 2v8a6 6 0 0 0 6 6h4a6 6 0 0 0 6-6v-1h.5A2.5 2.5 0 0 0 23 9.5v-4A2.5 2.5 0 0 0 20.5 3h-2zM18 13a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V5h12v8zm3-3.5a.5.5 0 0 1-.5.5H20V5h.5a.5.5 0 0 1 .5.5v4zM2 21h18v2H2z'),
   calc: P('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 18H7V4h10v16zM8 5h8v4H8zm0 6h2v2H8zm3 0h2v2h-2zm3 0h2v2h-2zm-6 3h2v2H8zm3 0h2v2h-2zm3 0h2v5h-2zm-6 3h2v2H8zm3 0h2v2h-2z'),
   notes: P('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 12h8v2H8zm0 4h8v2H8zm0-8h3v2H8z'),
+  speaker: P('M17 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-5 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 16a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'),
+  mic: P('M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-1.7z'),
+  micOff: P('M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23A6.9 6.9 0 0 0 19 11zm-4.02.17L9 5.18V5a3 3 0 0 1 6 0v6l-.02.17zM4.27 3 3 4.27l6.01 6.01V11a3 3 0 0 0 3 3c.23 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52a5.3 5.3 0 0 1-5.3-5.1H5a7 7 0 0 0 6 6.9V21h2v-3.1a6.9 6.9 0 0 0 2.54-.9L19.73 21 21 19.73 4.27 3z'),
+  power: P('M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.42-5.42L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z'),
+  ocr: P('M4 4h5V2H4a2 2 0 0 0-2 2v5h2V4zm16-2h-5v2h5v5h2V4a2 2 0 0 0-2-2zM4 15H2v5a2 2 0 0 0 2 2h5v-2H4v-5zm16 5h-5v2h5a2 2 0 0 0 2-2v-5h-2v5zM7 7h10v2.5h-2V9h-2v6h1.5v2h-5v-2H11V9H9v.5H7z'),
+  check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
 document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = ICON[el.dataset.icon] || ''));
@@ -53,7 +59,7 @@ const S = {
   battery: null, online: navigator.onLine,
   timer: { total: 0, endAt: 0, remaining: 0, running: false },
   visible: true, weather: null, calendar: null, fired: new Set(),
-  stats: null, clips: [],
+  stats: null, clips: [], outputs: [], mic: null, power: null,
   cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', tint: 30, grad1: '#5e5ce6', grad2: '#bf5af2', customTools: [], showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
   geo: { dx: 0, dy: 0, dw: 1920, dh: 1080 },
   wallAccent: null,
@@ -293,6 +299,8 @@ function showPage(name, silent = false) {
   if (name === 'clipboard') renderClips();
   if (name === 'timer') timerUI();
   if (name === 'notes') loadNotes();
+  if (name === 'audio') renderOutputs();
+  if (name === 'power') powerUI();
   document.body.classList.toggle('hot', pointerInside || S.pinned);
   if (!silent) render();
 }
@@ -332,6 +340,10 @@ const TOOLS = {
   awake: { label: 'Uyanık', icon: 'awake', title: 'Ekranı uyanık tut (aç/kapat)', run: () => bridge.tool('awake') },
   calc: { label: 'Hesap', icon: 'calc', title: 'Hesap makinesi', run: () => showPage('calc') },
   notes: { label: 'Not', icon: 'notes', title: 'Notlar', run: () => showPage('notes') },
+  audio: { label: 'Çıkış', icon: 'speaker', title: 'Ses çıkışı (kulaklık / hoparlör)', run: () => { bridge.tool('outs'); showPage('audio'); } },
+  mic: { label: 'Mikrofon', icon: 'mic', title: 'Mikrofonu sustur / aç (tüm uygulamalar)', run: () => bridge.tool('mic') },
+  ocr: { label: 'Metin', icon: 'ocr', title: 'Ekrandan metin kopyala (alan seç)', run: () => { S.hovered = false; render(); bridge.tool('ocr'); } },
+  power: { label: 'Kapat', icon: 'power', title: 'Kapatma / uyku zamanlayıcısı', run: () => showPage('power') },
 };
 function renderTools() {
   const box = $('x-tools');
@@ -360,6 +372,18 @@ function updateTiles() {
   const tile = (k) => document.querySelector(`.tile[data-tool="${k}"]`);
   const aw = tile('awake');
   if (aw) aw.classList.toggle('on', !!S.cfg.awake);
+  const mc = tile('mic');
+  if (mc) {
+    const off = !!(S.mic && S.mic.muted);
+    mc.classList.toggle('alert', off);
+    mc.querySelector('.t-ic').innerHTML = off ? ICON.micOff : ICON.mic;
+    mc.querySelector('.t-lb').textContent = off ? 'Kapalı' : 'Mikrofon';
+  }
+  const pw = tile('power');
+  if (pw) {
+    pw.classList.toggle('busy', !!S.power);
+    pw.querySelector('.t-lb').textContent = S.power ? fmtTimer(S.power.at - Date.now()) : 'Kapat';
+  }
   const tm = tile('timer');
   if (tm) {
     tm.classList.toggle('busy', timerActive());
@@ -960,6 +984,54 @@ function updateExpanded() {
   if (S.stats) onStats(S.stats);
 }
 
+// ---------- Ses çıkışı ----------
+function renderOutputs() {
+  const box = $('out-list');
+  box.innerHTML = '';
+  if (!S.outputs.length) { box.innerHTML = '<div class="muted small">Cihazlar yükleniyor…</div>'; return; }
+  for (const o of S.outputs) {
+    const b = document.createElement('button');
+    b.className = 'clip out' + (o.def ? ' sel' : '');
+    b.innerHTML = `<span class="ic">${o.def ? ICON.check : ICON.speaker}</span><span class="ellipsis"></span>`;
+    b.lastChild.textContent = o.name;
+    b.onclick = () => { if (!o.def) bridge.tool('out', o.id); };
+    box.appendChild(b);
+  }
+  if (S.page === 'audio') render();
+}
+
+// ---------- Mikrofon ----------
+function onMic(m) {
+  const prev = S.mic;
+  S.mic = m;
+  const off = !!(m.has && m.muted);
+  document.querySelectorAll('[data-mic]').forEach((el) => { el.innerHTML = off ? ICON.micOff : ''; el.hidden = !off; });
+  updateTiles();
+  if (prev && prev.has && m.has && prev.muted !== m.muted) {
+    notify({ title: m.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', body: 'Tüm uygulamalar için', icon: m.muted ? 'micOff' : 'mic', color: m.muted ? '#ff453a' : '#30d158', duration: 1800 });
+  }
+  if (current === 'idle') render();
+}
+
+// ---------- Kapatma / uyku zamanlayıcısı ----------
+let powerAction = 'shutdown';
+function powerUI() {
+  const p = S.power;
+  if (p) powerAction = p.action;
+  $('pw-time').textContent = p ? fmtTimer(p.at - Date.now()) : '—';
+  $('pw-sub').textContent = p ? (p.action === 'shutdown' ? 'sonra kapanacak' : 'sonra uyuyacak') : 'Süre seçin';
+  document.querySelectorAll('#pw-actions .chip').forEach((c) => c.classList.toggle('on', c.dataset.act === powerAction));
+  $('pw-cancel').hidden = !p;
+}
+document.querySelectorAll('#pw-actions .chip').forEach((c) => (c.onclick = () => {
+  powerAction = c.dataset.act;
+  // Çalışan zamanlayıcının türü değişirse kalan süreyle yeniden kur
+  if (S.power) bridge.tool('power', { action: powerAction, min: Math.max(1 / 60, (S.power.at - Date.now()) / 60000) });
+  powerUI();
+}));
+document.querySelectorAll('#pw-presets .chip').forEach((c) => (c.onclick = () => bridge.tool('power', { action: powerAction, min: +c.dataset.min })));
+$('pw-cancel').onclick = () => bridge.tool('power', null);
+
 // ---------- Döngü ----------
 setInterval(() => {
   if (T.running) {
@@ -970,6 +1042,7 @@ setInterval(() => {
 }, 250);
 (function tickClock() {
   updateClock();
+  if (S.power) { updateTiles(); if (S.page === 'power') powerUI(); }
   setTimeout(tickClock, 1000 - (Date.now() % 1000) + 5);
 })();
 
@@ -978,7 +1051,12 @@ bridge.onSys((m) => {
   if (m.type === 'media') onMedia(m);
   else if (m.type === 'art') { onArt(m); updateMediaUI(); }
   else if (m.type === 'volume') onVolume(m);
+  else if (m.type === 'outputs') { S.outputs = m.list || []; renderOutputs(); }
+  else if (m.type === 'mic') onMic(m);
 });
+bridge.onPower && bridge.onPower((p) => { S.power = p; powerUI(); updateTiles(); });
+bridge.toolGet('power').then((p) => { S.power = p || null; powerUI(); updateTiles(); });
+bridge.toolGet('mic').then((m) => { if (m && !S.mic) onMic(m); });
 bridge.onNotify(notify);
 bridge.onTimer((min) => timerStart(min));
 bridge.onWeather(onWeather);

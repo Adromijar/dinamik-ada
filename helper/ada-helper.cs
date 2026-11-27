@@ -24,30 +24,89 @@ interface IAudioEndpointVolume {
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
 interface IMMDevice {
     int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    int OpenPropertyStore(int access, out IPropertyStore store);
+    int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
 }
+[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IMMDeviceCollection {
+    int GetCount(out uint n);
+    int Item(uint i, out IMMDevice dev);
+}
+[Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IPropertyStore {
+    int GetCount(out uint n);
+    int GetAt(uint i, out PropKey k);
+    int GetValue(ref PropKey k, out PropVariant v);
+}
+[StructLayout(LayoutKind.Sequential)] struct PropKey { public Guid fmt; public int pid; }
+[StructLayout(LayoutKind.Sequential)] struct PropVariant { public ushort vt, r1, r2, r3; public IntPtr p, p2; }
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
 interface IMMDeviceEnumerator {
-    int _EnumAudioEndpoints();
+    int EnumAudioEndpoints(int flow, int stateMask, out IMMDeviceCollection devs);
     int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice dev);
 }
 [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCom { }
+// Varsayılan ses cihazını değiştirmek için Windows'un (belgelenmemiş ama Win7'den beri sabit) arayüzü
+[Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IPolicyConfig {
+    int _a(); int _b(); int _c(); int _d(); int _e(); int _f(); int _g(); int _h(); int _i(); int _j();
+    int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
+}
+[ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")] class PolicyConfigCom { }
 
 public static class AdaVolume {
-    static IAudioEndpointVolume ep;
-    static DateTime fetched = DateTime.MinValue;
+    static IAudioEndpointVolume ep, mic;
+    static DateTime fetched = DateTime.MinValue, micFetched = DateTime.MinValue;
+    static IAudioEndpointVolume Open(int flow) {
+        var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        IMMDevice dev;
+        Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(flow, 1, out dev));
+        Guid iid = typeof(IAudioEndpointVolume).GUID;
+        object o;
+        Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out o));
+        return (IAudioEndpointVolume)o;
+    }
     static IAudioEndpointVolume Ep() {
         // Varsayılan cihaz değişebilir; birkaç saniyede bir yeniden al
-        if (ep == null || (DateTime.UtcNow - fetched).TotalSeconds > 3) {
-            var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
-            IMMDevice dev;
-            Marshal.ThrowExceptionForHR(en.GetDefaultAudioEndpoint(0, 1, out dev));
-            Guid iid = typeof(IAudioEndpointVolume).GUID;
-            object o;
-            Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out o));
-            ep = (IAudioEndpointVolume)o;
-            fetched = DateTime.UtcNow;
-        }
+        if (ep == null || (DateTime.UtcNow - fetched).TotalSeconds > 3) { ep = Open(0); fetched = DateTime.UtcNow; }
         return ep;
+    }
+    static IAudioEndpointVolume Mic() {
+        if (mic == null || (DateTime.UtcNow - micFetched).TotalSeconds > 3) { mic = Open(1); micFetched = DateTime.UtcNow; }
+        return mic;
+    }
+    // null = mikrofon yok
+    public static bool? MicMuted() { try { bool m; Marshal.ThrowExceptionForHR(Mic().GetMute(out m)); return m; } catch { mic = null; return null; } }
+    public static void ToggleMic() { var m = MicMuted(); if (m == null) return; Guid g = Guid.Empty; Mic().SetMute(!m.Value, ref g); }
+
+    static readonly PropKey FriendlyName = new PropKey { fmt = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant v);
+    // Etkin çıkış cihazları: [{id, name, def}]
+    public static string OutputsJson() {
+        var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        string defId = null;
+        IMMDevice d0; if (en.GetDefaultAudioEndpoint(0, 1, out d0) == 0) d0.GetId(out defId);
+        IMMDeviceCollection devs; Marshal.ThrowExceptionForHR(en.EnumAudioEndpoints(0, 1 /* ACTIVE */, out devs));
+        uint n; devs.GetCount(out n);
+        var sb = new System.Text.StringBuilder("[");
+        for (uint i = 0; i < n; i++) {
+            IMMDevice d; if (devs.Item(i, out d) != 0) continue;
+            string id; d.GetId(out id);
+            string name = id;
+            IPropertyStore ps;
+            if (d.OpenPropertyStore(0, out ps) == 0) {
+                var k = FriendlyName; PropVariant v;
+                if (ps.GetValue(ref k, out v) == 0) { if (v.vt == 31) name = Marshal.PtrToStringUni(v.p); PropVariantClear(ref v); }
+            }
+            if (sb.Length > 1) sb.Append(',');
+            sb.Append("{\"id\":").Append(Program.J(id)).Append(",\"name\":").Append(Program.J(name)).Append(",\"def\":").Append(id == defId ? "true" : "false").Append('}');
+        }
+        return sb.Append(']').ToString();
+    }
+    public static void SetDefaultOutput(string id) {
+        var pc = (IPolicyConfig)(new PolicyConfigCom());
+        for (int role = 0; role < 3; role++) pc.SetDefaultEndpoint(id, role); // konsol, multimedya, iletişim
+        ep = null;
     }
     public static void Reset() { ep = null; }
     public static float Level() { float v; Marshal.ThrowExceptionForHR(Ep().GetMasterVolumeLevelScalar(out v)); return v; }
@@ -415,6 +474,39 @@ public static class Program {
         } catch { AdaVolume.Reset(); }
     }
 
+    static string lastMic = "";
+    static void PollMic() {
+        var m = AdaVolume.MicMuted();
+        string s = m == null ? "none" : m.Value ? "muted" : "on";
+        if (s == lastMic) return;
+        lastMic = s;
+        Emit("{\"type\":\"mic\",\"has\":" + (m != null ? "true" : "false") + ",\"muted\":" + (m == true ? "true" : "false") + "}");
+    }
+
+    [DllImport("powrprof.dll")] static extern bool SetSuspendState(bool hibernate, bool force, bool wakeupEventsDisabled);
+
+    // Windows'un yerleşik OCR'ı; dil paketi yoksa İngilizce dener
+    static void Ocr(string path) {
+        string text = null, err = null;
+        try {
+            var file = Await(Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+            var stream = Await(file.OpenAsync(Windows.Storage.FileAccessMode.Read));
+            var dec = Await(Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream));
+            var bmp = Await(dec.GetSoftwareBitmapAsync());
+            var eng = Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages()
+                ?? Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"));
+            if (eng == null) err = "Windows'ta OCR dili yüklü değil";
+            else {
+                var res = Await(eng.RecognizeAsync(bmp));
+                var sb = new System.Text.StringBuilder();
+                foreach (var l in res.Lines) { if (sb.Length > 0) sb.Append('\n'); sb.Append(l.Text); }
+                text = sb.ToString();
+            }
+            stream.Dispose();
+        } catch (Exception e) { err = e.Message; }
+        Emit("{\"type\":\"ocr\",\"text\":" + J(text) + ",\"error\":" + J(err) + "}");
+    }
+
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
@@ -443,6 +535,15 @@ public static class Program {
             return;
         }
         if (line == "mute") { AdaVolume.ToggleMute(); forceMedia = true; return; }
+        if (line == "micmute") { AdaVolume.ToggleMic(); PollMic(); return; }
+        if (line == "outs") { Emit("{\"type\":\"outputs\",\"list\":" + AdaVolume.OutputsJson() + "}"); return; }
+        if (line.StartsWith("out ")) {
+            AdaVolume.SetDefaultOutput(line.Substring(4));
+            Emit("{\"type\":\"outputs\",\"list\":" + AdaVolume.OutputsJson() + "}");
+            return;
+        }
+        if (line == "sleep") { SetSuspendState(false, false, false); return; }
+        if (line.StartsWith("ocr ")) { Ocr(line.Substring(4)); return; }
         if (line.StartsWith("vol ")) {
             float v; if (float.TryParse(line.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) AdaVolume.SetLevel(v);
             return;
@@ -471,6 +572,7 @@ public static class Program {
             }
             if (AdaInput.Closed) return 0; // Electron kapandı
             PollVolume();
+            if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
             if (forceMedia || tick % 5 == 0) {
                 forceMedia = false;
                 try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }

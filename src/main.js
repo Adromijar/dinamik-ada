@@ -10,7 +10,7 @@ const ical = require('node-ical');
 
 const WIN_W = 600;
 const WIN_H = 540;
-const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'];
+const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'audio', 'mic', 'ocr', 'power'];
 const API_PORT = 47800;
 
 let win = null;
@@ -91,6 +91,14 @@ function loadSettings() {
     settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')) };
   } catch {
     settings = { ...DEFAULTS };
+  }
+  // Güncellemeyle gelen yeni araçlar mevcut kullanıcıda da açık gelsin (kapattıkları kapalı kalır)
+  const known = Array.isArray(settings.knownTools) ? settings.knownTools : ALL_TOOLS.slice(0, 8);
+  const added = ALL_TOOLS.filter((t) => !known.includes(t) && !settings.tools.includes(t));
+  if (added.length || known.length !== ALL_TOOLS.length) {
+    settings.tools = [...settings.tools, ...added];
+    settings.knownTools = ALL_TOOLS.slice();
+    try { saveSettings(); } catch {}
   }
 }
 function saveSettings() {
@@ -370,6 +378,22 @@ ipcMain.on('tool', (_e, name, arg) => {
     case 'color':
       openColorPicker();
       break;
+    case 'ocr':
+      openColorPicker('ocr');
+      break;
+    case 'outs':
+      helperCommand('outs');
+      break;
+    case 'out':
+      // Cihaz kimliği yardımcının listesinden gelir: {0.0.0.00000000}.{guid}
+      if (typeof arg === 'string' && /^[\w.{}-]{1,200}$/.test(arg)) helperCommand('out ' + arg);
+      break;
+    case 'mic':
+      helperCommand('micmute');
+      break;
+    case 'power':
+      setPowerTimer(arg);
+      break;
     case 'clip-copy':
       if (typeof arg === 'string') { lastClip = arg; clipboard.writeText(arg); }
       break;
@@ -400,13 +424,43 @@ ipcMain.on('tool', (_e, name, arg) => {
 ipcMain.handle('tool:get', (_e, name) => {
   if (name === 'clipboard') return clipHistory;
   if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
+  if (name === 'power') return powerState();
+  if (name === 'mic') return lastMic;
   return null;
 });
+
+// ---------- Kapatma / uyku zamanlayıcısı ----------
+let lastMic = null; // yardımcı ada sayfası yüklenmeden göndermiş olabilir
+let power = null; // { action: 'shutdown'|'sleep', at }
+let powerTimers = [];
+const powerState = () => (power ? { action: power.action, at: power.at } : null);
+function setPowerTimer(arg) {
+  powerTimers.forEach(clearTimeout);
+  powerTimers = [];
+  power = null;
+  const min = arg && Number(arg.min);
+  if (arg && ['shutdown', 'sleep'].includes(arg.action) && min > 0 && min <= 24 * 60) {
+    const ms = min * 60000;
+    power = { action: arg.action, at: Date.now() + ms };
+    const verb = power.action === 'shutdown' ? 'kapanacak' : 'uyuyacak';
+    if (ms > 60000) {
+      powerTimers.push(setTimeout(() => send('notify', { title: `Bilgisayar 1 dakika içinde ${verb}`, body: 'İptal etmek için adadaki Kapat aracını açın', icon: 'info', color: '#ff9f0a', duration: 8000 }), ms - 60000));
+    }
+    powerTimers.push(setTimeout(() => {
+      const action = power && power.action;
+      power = null;
+      send('power', null);
+      if (action === 'shutdown') spawn('shutdown', ['/s', '/t', '0'], { windowsHide: true });
+      else if (action === 'sleep') helperCommand('sleep');
+    }, ms));
+  }
+  send('power', powerState());
+}
 
 // ---------- Renk seçici ----------
 let pickerWins = [];
 let pickerTimeout = null;
-async function openColorPicker() {
+async function openColorPicker(mode = 'color') { // 'color' | 'ocr' (alan seçip metin oku)
   if (pickerWins.length) return;
   const displays = screen.getAllDisplays();
   const maxW = Math.max(...displays.map((d) => Math.round(d.bounds.width * d.scaleFactor)));
@@ -422,7 +476,7 @@ async function openColorPicker() {
   }
   if (wasVisible) { win.setOpacity(1); win.setAlwaysOnTop(true, 'screen-saver'); }
   if (!sources.length) {
-    send('notify', { title: 'Renk seçici açılamadı', body: 'Ekran görüntüsü alınamadı.', icon: 'info', color: '#ff453a', duration: 4000 });
+    send('notify', { title: mode === 'ocr' ? 'Metin okuma açılamadı' : 'Renk seçici açılamadı', body: 'Ekran görüntüsü alınamadı.', icon: 'info', color: '#ff453a', duration: 4000 });
     return;
   }
   const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -448,7 +502,7 @@ async function openColorPicker() {
     pw.loadFile(path.join(__dirname, 'renderer', 'picker.html'));
     const shot = src.thumbnail.toDataURL();
     pw.webContents.once('did-finish-load', () => {
-      pw.webContents.send('picker:image', shot, d.id === cursorDisplay.id);
+      pw.webContents.send('picker:image', shot, d.id === cursorDisplay.id, mode);
       pw.showInactive();
       // İmlecin olduğu ekrandaki seçiciyi öne getir ki Esc tuşu çalışsın
       if (d.id === cursorDisplay.id) bringToFront(pw, true);
@@ -466,6 +520,15 @@ function closePickers() {
 }
 ipcMain.on('picker:done', (_e, hex) => {
   closePickers();
+  // OCR: seçilen alanın PNG'si → geçici dosya → yardımcı (Windows.Media.Ocr)
+  if (hex && typeof hex === 'object' && typeof hex.png === 'string' && hex.png.startsWith('data:image/png;base64,')) {
+    const file = path.join(app.getPath('temp'), 'dinamik-ada-ocr.png');
+    try {
+      fs.writeFileSync(file, Buffer.from(hex.png.slice(22), 'base64'));
+      helperCommand('ocr ' + file);
+    } catch (e) { console.warn('[ocr]', e.message); }
+    return;
+  }
   if (typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)) {
     clipboard.writeText(hex.toUpperCase());
     send('notify', { title: hex.toUpperCase(), body: 'Renk panoya kopyalandı', icon: 'color', color: hex, duration: 3500 });
@@ -591,7 +654,8 @@ function startHelper() {
       lastMonitors = msg.list || [];
       updatePresence();
     } else if (msg.type === 'net') onNet(msg);
-    else send('sys', msg);
+    else if (msg.type === 'ocr') onOcr(msg);
+    else { if (msg.type === 'mic') lastMic = msg; send('sys', msg); }
   });
   helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
   helper.on('exit', (code) => {
@@ -601,6 +665,17 @@ function startHelper() {
     console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);
     setTimeout(startHelper, delay);
   });
+}
+
+function onOcr(msg) {
+  try { fs.unlinkSync(path.join(app.getPath('temp'), 'dinamik-ada-ocr.png')); } catch {}
+  const text = (msg.text || '').trim();
+  if (text) {
+    clipboard.writeText(text);
+    send('notify', { title: 'Metin panoya kopyalandı', body: text.replace(/\s+/g, ' ').slice(0, 120), icon: 'ocr', duration: 4000 });
+  } else {
+    send('notify', { title: 'Metin bulunamadı', body: msg.error || 'Seçilen alanda okunabilir yazı yok', icon: 'info', color: '#ff9f0a', duration: 4000 });
+  }
 }
 
 function helperCommand(cmd) {

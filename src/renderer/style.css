@@ -236,6 +236,25 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .chip.danger { color: var(--red); }
 #xt-ctrl .chip:not(.danger) { color: var(--timer); }
 
+/* Kapatma zamanlayıcısı */
+#pw-sub { text-align: center; margin: -10px 0 12px; }
+#p-power .chips { margin-bottom: 8px; }
+.chip.on { background: var(--ui); color: #fff; }
+
+/* Ses çıkışı listesi */
+.clip.out { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 10px 12px; }
+.clip.out .ic { width: 18px; height: 18px; flex: none; display: inline-flex; }
+.clip.out .ic svg { width: 100%; height: 100%; fill: currentColor; }
+.clip.out.sel { background: var(--ui); color: #fff; }
+
+/* Mikrofon kapalı: adada küçük kırmızı simge, kutucuk kırmızı */
+.mic-ind { width: 14px; height: 14px; display: inline-flex; flex: none; color: var(--red); }
+.mic-ind[hidden] { display: none; }
+.mic-ind svg { width: 100%; height: 100%; fill: currentColor; }
+.tile.alert .t-ic { background: var(--red); color: #fff; }
+.tile.alert .t-ic svg { fill: #fff; }
+.tile.alert .t-lb { color: var(--red); font-weight: 600; }
+
 /* Takvim (ay görünümü) */
 .cal-wrap { display: flex; gap: 18px; }
 .cal-left { width: 266px; flex: none; }
