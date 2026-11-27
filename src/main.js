@@ -8,7 +8,7 @@ const http = require('http');
 const readline = require('readline');
 const ical = require('node-ical');
 
-const WIN_W = 600;
+const WIN_W = 760; // araç kutucukları tek satırda yana genişleyebilsin (14 kutucuğa kadar)
 const WIN_H = 540;
 const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'audio', 'mic', 'ocr', 'power'];
 const API_PORT = 47800;

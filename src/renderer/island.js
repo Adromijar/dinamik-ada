@@ -350,7 +350,10 @@ function renderTools() {
   box.innerHTML = '';
   const custom = (S.cfg.customTools || []).map((c) => ({ key: 'c:' + c.id, label: c.name, emoji: c.icon, title: c.name, run: () => bridge.tool('open', c.id) }));
   const keys = [...S.cfg.tools, ...custom.map((c) => c.key), 'settings'];
-  box.style.setProperty('--cols', Math.min(9, Math.max(5, keys.length)));
+  // Alt alta birikmesin: ada kutucuk sayısına göre yana genişler (kutucuk başına 50 px, pencere 14'e kadar sığdırır)
+  const cols = Math.min(14, Math.max(5, keys.length));
+  box.style.setProperty('--cols', cols);
+  $('p-home').dataset.w = Math.max(440, cols * 50 + 36);
   for (const key of keys) {
     const t = key === 'settings'
       ? { label: 'Ayarlar', icon: 'gear', title: 'Ayarlar', run: () => bridge.openSettings() }
