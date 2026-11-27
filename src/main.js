@@ -10,6 +10,7 @@ const ical = require('node-ical');
 
 const WIN_W = 760; // araç kutucukları tek satırda yana genişleyebilsin (14 kutucuğa kadar)
 const WIN_H = 540;
+const ANIMS = ['none', 'flow', 'shimmer', 'pulse'];
 const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power'];
 const API_PORT = 47800;
 
@@ -68,6 +69,9 @@ const DEFAULTS = {
   showStats: true,     // boştaki adada CPU / RAM göster
   tools: ALL_TOOLS.slice(),
   glassClear: 0,       // cam saydamlığı (%): 0 = tam buzlu, yükseldikçe arkası net görünür
+  iconColor: 'auto',   // simge rengi: 'auto' = vurgu rengi, ya da '#rrggbb'
+  tileAlpha: 0,        // kutucuk ve yazıların arkasındaki koyu zemin (%): panel saydamken okunsun
+  anim: 'none',        // panel animasyonu: none | flow | shimmer | pulse
 };
 function configPayload() {
   return {
@@ -82,6 +86,9 @@ function configPayload() {
     grad2: settings.grad2,
     customTools: settings.customTools.map(({ id, name, icon }) => ({ id, name, icon })),
     showStats: settings.showStats,
+    iconColor: settings.iconColor,
+    tileAlpha: settings.tileAlpha,
+    anim: settings.anim,
     tools: settings.tools,
     awake: !!awakeId,
   };
@@ -394,6 +401,20 @@ ipcMain.on('tool', (_e, name, arg) => {
     case 'mic':
       helperCommand('micmute');
       break;
+    case 'radio':
+      if (arg && (arg.kind === 'wifi' || arg.kind === 'bt')) helperCommand(`radio ${arg.kind} ${arg.on ? 'on' : 'off'}`);
+      break;
+    case 'btdevs':
+      helperCommand('btdevs');
+      break;
+    case 'bt':
+      if (arg && Number.isInteger(arg.i) && arg.i >= 0 && arg.i < 64) {
+        helperCommand(`bt ${arg.i} ${arg.on ? 'on' : 'off'}`);
+        // Bağlanma birkaç saniye sürer: listeyi sonra yenile
+        setTimeout(() => helperCommand('btdevs'), 3000);
+        setTimeout(() => helperCommand('btdevs'), 8000);
+      }
+      break;
     case 'power':
       setPowerTimer(arg);
       break;
@@ -428,7 +449,7 @@ ipcMain.handle('tool:get', (_e, name) => {
   if (name === 'clipboard') return clipHistory;
   if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
   if (name === 'power') return powerState();
-  if (name === 'mic' || name === 'volume') return lastSys[name] || null;
+  if (['mic', 'volume', 'radios'].includes(name)) return lastSys[name] || null;
   return null;
 });
 
@@ -658,7 +679,11 @@ function startHelper() {
       updatePresence();
     } else if (msg.type === 'net') onNet(msg);
     else if (msg.type === 'ocr') onOcr(msg);
-    else { if (msg.type === 'mic' || msg.type === 'volume') lastSys[msg.type] = msg; send('sys', msg); }
+    else {
+      if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
+      if (['mic', 'volume', 'radios'].includes(msg.type)) lastSys[msg.type] = msg;
+      send('sys', msg);
+    }
   });
   helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
   helper.on('exit', (code) => {
@@ -877,6 +902,9 @@ ipcMain.on('settings:preview', (_e, p) => {
   for (const k of ['idleAlpha', 'hoverAlpha', 'tint']) if (Number.isFinite(+p[k])) look[k] = +p[k];
   if (Number.isFinite(+p.glassClear)) previewClear = Math.max(0, Math.min(90, +p.glassClear));
   if (p.accent === 'auto' || /^#[0-9a-f]{6}$/i.test(p.accent)) look.accent = p.accent;
+  if (p.iconColor === 'auto' || /^#[0-9a-f]{6}$/i.test(p.iconColor)) look.iconColor = p.iconColor;
+  if (Number.isFinite(+p.tileAlpha)) look.tileAlpha = Math.max(0, Math.min(80, +p.tileAlpha));
+  if (ANIMS.includes(p.anim)) look.anim = p.anim;
   send('config', { ...configPayload(), ...look });
   updateGlass();
 });
@@ -896,6 +924,9 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.accent = /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : 'auto';
   settings.tint = Math.max(0, Math.min(80, Math.round(Number(s.tint) || 0)));
   settings.glassClear = Math.max(0, Math.min(90, Math.round(Number(s.glassClear) || 0)));
+  settings.iconColor = /^#[0-9a-f]{6}$/i.test(s.iconColor) ? s.iconColor : 'auto';
+  settings.tileAlpha = Math.max(0, Math.min(80, Math.round(Number(s.tileAlpha) || 0)));
+  settings.anim = ANIMS.includes(s.anim) ? s.anim : 'none';
   settings.showStats = !!s.showStats;
   settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
   if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);

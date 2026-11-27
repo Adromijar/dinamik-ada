@@ -190,7 +190,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 #x-tools { display: grid; grid-template-columns: repeat(var(--cols, 9), minmax(0, 1fr)); gap: 4px; padding: 2px 0 12px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
 .tile .t-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--tile); display: flex; align-items: center; justify-content: center; transition: background .15s, transform .15s var(--ease); }
-.tile .t-ic svg { width: 20px; height: 20px; fill: var(--ui-soft); }
+.tile .t-ic svg { width: 20px; height: 20px; fill: var(--icon, var(--ui-soft)); }
 .tile .t-ic.emoji { font-size: 19px; line-height: 1; }
 .tile.on .t-ic svg { fill: #fff; }
 .tile:hover .t-ic { background: var(--tile-hover); transform: translateY(-1px); }
@@ -210,6 +210,18 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 #s-vol { -webkit-appearance: none; appearance: none; flex: 0 1 150px; min-width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--ui-soft) var(--v, 50%), var(--line) var(--v, 50%)); outline: none; cursor: pointer; }
 #s-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--fg); }
 #s-net { color: var(--fg); }
+#s-net, #s-bt { width: 20px; height: 20px; padding: 0; }
+#s-net.dim, #s-bt:not(.on) { opacity: .45; }
+#s-bt.on { color: var(--ui-soft); }
+#s-bt[hidden] { display: none; }
+
+/* Bluetooth cihazları: Bluetooth açıkken durum satırının altında */
+#x-bt { padding: 2px 0 8px; gap: 6px; }
+#x-bt[hidden] { display: none; }
+.chip.bt { display: inline-flex; align-items: center; gap: 6px; max-width: 180px; font-weight: 500; }
+.chip.bt .ic { width: 14px; height: 14px; display: inline-flex; flex: none; }
+.chip.bt .ic svg { width: 100%; height: 100%; fill: currentColor; }
+.chip.bt.wait { opacity: .55; }
 #s-net.off { color: var(--red); }
 
 /* Sistem bilgisi */
@@ -337,4 +349,30 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 @media (prefers-reduced-motion: reduce) {
   #island, .view, #bubble, .page.on { transition-duration: .01s !important; animation: none !important; }
   .bars i { animation: none; transform: scaleY(.6); }
+}
+
+/* Kutucuk zemini: panel çok saydamken kutucuklar, düğmeler ve yazılar kendi koyu zeminiyle okunur */
+body.backed .tile .t-ic, body.backed .chip, body.backed .clip { background: linear-gradient(var(--tile), var(--tile)), rgb(0 0 0 / var(--back)); }
+body.backed .tile .t-lb, body.backed #x-status > *, body.backed #x-stats, body.backed .m-info, body.backed .p-head {
+  text-shadow: 0 0 1px rgb(0 0 0 / .9), 0 1px 2px rgb(0 0 0 / calc(var(--back) + .3)); /* keskin kontur: açık arka planda okunur */
+}
+body.backed .tile .t-lb { color: var(--fg); }
+body.backed #x-status, body.backed #x-stats, body.backed #x-bt:not([hidden]) { background: rgb(0 0 0 / calc(var(--back) * .6)); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+
+/* Panel animasyonları (isteğe bağlı; ada ekran dışındayken durur) */
+#island::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: 0; }
+body.anim-flow #island::before {
+  opacity: 1; background: linear-gradient(115deg, transparent 20%, rgb(from var(--ui) r g b / .28) 40%, rgb(from var(--g2, var(--ui)) r g b / .22) 60%, transparent 80%);
+  background-size: 300% 100%; animation: ada-flow 7s linear infinite;
+}
+body.anim-shimmer #island::before {
+  opacity: 1; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .16) 50%, transparent 65%);
+  background-size: 250% 100%; animation: ada-flow 3.6s ease-in-out infinite;
+}
+body.anim-pulse #island { animation: ada-pulse 3.2s ease-in-out infinite; }
+body.offscreen #island::before, body.offscreen #island { animation-play-state: paused; }
+@keyframes ada-flow { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+@keyframes ada-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgb(from var(--ui) r g b / .25), 0 0 10px rgb(from var(--ui) r g b / .15); }
+  50% { box-shadow: 0 0 0 1px rgb(from var(--ui) r g b / .7), 0 0 22px rgb(from var(--ui) r g b / .45); }
 }

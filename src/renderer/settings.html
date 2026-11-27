@@ -195,6 +195,32 @@
             <div class="lbl"><b>Ada tonu</b><span>Adanın arka planı vurgu rengine ne kadar boyansın. %0 = siyah</span></div>
             <div class="range"><input type="range" id="tint" min="0" max="80"><output id="tintV"></output></div>
           </div>
+          <div class="row">
+            <div class="lbl"><b>Simge rengi</b><span>Araç simgelerinin rengi; panelin renginden bağımsız</span></div>
+            <div class="colors" id="iconColors">
+              <button class="auto" data-c="auto" title="Vurgu rengiyle aynı">Vurgu</button>
+              <button data-c="#ffffff" style="background:#ffffff"></button>
+              <button data-c="#0a84ff" style="background:#0a84ff"></button>
+              <button data-c="#bf5af2" style="background:#bf5af2"></button>
+              <button data-c="#ff375f" style="background:#ff375f"></button>
+              <button data-c="#ff9f0a" style="background:#ff9f0a"></button>
+              <button data-c="#30d158" style="background:#30d158"></button>
+              <input type="color" id="customIcon" title="Özel renk">
+            </div>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Kutucuk zemini</b><span>Kutucukların ve yazıların arkasına koyu zemin. Panel çok saydamken okunurluk için artırın</span></div>
+            <div class="range"><input type="range" id="tileAlpha" min="0" max="80"><output id="tileAlphaV"></output></div>
+          </div>
+          <div class="row">
+            <div class="lbl"><b>Panel animasyonu</b><span>Adanın üzerinde sürekli hafif bir hareket. Biraz işlemci kullanır</span></div>
+            <select id="anim">
+              <option value="none">Yok</option>
+              <option value="flow">Akan renk</option>
+              <option value="shimmer">Parıltı</option>
+              <option value="pulse">Nabız (kenar ışığı)</option>
+            </select>
+          </div>
         </div>
         <div class="hint">Değişiklikler adada anında önizlenir; kalıcı olması için <b>Kaydet</b>'e basın.</div>
       </section>
@@ -293,6 +319,7 @@
       power: ['⏻', 'Kapatma zamanlayıcısı', 'X dk sonra kapat / uyut'],
     };
     let accent = 'auto';
+    let iconColor = 'auto';
     let grad = ['#5e5ce6', '#bf5af2'];
     let customTools = [];
     const PRESETS = [
@@ -311,6 +338,9 @@
       hoverAlpha: +$('hoverAlpha').value,
       tint: +$('tint').value,
       glassClear: +$('glassClear').value,
+      iconColor,
+      tileAlpha: +$('tileAlpha').value,
+      anim: $('anim').value,
       shape: $('shape').value,
       accent,
       grad1: grad[0],
@@ -405,6 +435,14 @@
     }
     document.querySelectorAll('#colors button').forEach((b) => b.onclick = () => setAccent(b.dataset.c));
     $('customColor').oninput = (e) => setAccent(e.target.value);
+    function setIconColor(c) {
+      iconColor = c;
+      preview();
+      document.querySelectorAll('#iconColors button').forEach((b) => b.classList.toggle('on', b.dataset.c === c));
+      if (c !== 'auto' && !document.querySelector(`#iconColors button[data-c="${c}"]`)) $('customIcon').value = c;
+    }
+    document.querySelectorAll('#iconColors button').forEach((b) => b.onclick = () => setIconColor(b.dataset.c));
+    $('customIcon').oninput = (e) => setIconColor(e.target.value);
 
     async function load() {
       const s = await settingsApi.get();
@@ -417,6 +455,10 @@
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
       $('tint').value = s.tint ?? 30; bindRange('tint');
       $('glassClear').value = s.glassClear ?? 0; bindRange('glassClear');
+      $('tileAlpha').value = s.tileAlpha ?? 0; bindRange('tileAlpha');
+      $('anim').value = s.anim || 'none';
+      $('anim').onchange = preview;
+      setIconColor(s.iconColor || 'auto');
       $('shape').value = s.shape || 'island';
       $('shape').onchange = preview;
       grad = [s.grad1 || '#5e5ce6', s.grad2 || '#bf5af2'];
@@ -449,6 +491,9 @@
         hoverAlpha: +$('hoverAlpha').value,
         tint: +$('tint').value,
         glassClear: +$('glassClear').value,
+        iconColor,
+        tileAlpha: +$('tileAlpha').value,
+        anim: $('anim').value,
         shape: $('shape').value,
         accent,
         grad1: grad[0],

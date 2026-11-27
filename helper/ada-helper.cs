@@ -26,6 +26,7 @@ interface IMMDevice {
     int Activate(ref Guid iid, int clsCtx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
     int OpenPropertyStore(int access, out IPropertyStore store);
     int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    int GetState(out int state);
 }
 [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
 interface IMMDeviceCollection {
@@ -81,6 +82,15 @@ public static class AdaVolume {
 
     static readonly PropKey FriendlyName = new PropKey { fmt = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant v);
+    internal static string NameOf(IMMDevice d) {
+        IPropertyStore ps; string name = null;
+        if (d.OpenPropertyStore(0, out ps) == 0) {
+            var k = FriendlyName; PropVariant v;
+            if (ps.GetValue(ref k, out v) == 0) { if (v.vt == 31) name = Marshal.PtrToStringUni(v.p); PropVariantClear(ref v); }
+        }
+        return name;
+    }
+    internal static int StateOf(IMMDevice d) { int s; return d.GetState(out s) == 0 ? s : 0; }
     // Etkin çıkış cihazları: [{id, name, def}]
     public static string OutputsJson() {
         var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
@@ -92,12 +102,7 @@ public static class AdaVolume {
         for (uint i = 0; i < n; i++) {
             IMMDevice d; if (devs.Item(i, out d) != 0) continue;
             string id; d.GetId(out id);
-            string name = id;
-            IPropertyStore ps;
-            if (d.OpenPropertyStore(0, out ps) == 0) {
-                var k = FriendlyName; PropVariant v;
-                if (ps.GetValue(ref k, out v) == 0) { if (v.vt == 31) name = Marshal.PtrToStringUni(v.p); PropVariantClear(ref v); }
-            }
+            string name = NameOf(d) ?? id;
             if (sb.Length > 1) sb.Append(',');
             sb.Append("{\"id\":").Append(Program.J(id)).Append(",\"name\":").Append(Program.J(name)).Append(",\"def\":").Append(id == defId ? "true" : "false").Append('}');
         }
@@ -113,6 +118,114 @@ public static class AdaVolume {
     public static bool Muted() { bool m; Marshal.ThrowExceptionForHR(Ep().GetMute(out m)); return m; }
     public static void SetLevel(float v) { Guid g = Guid.Empty; Ep().SetMasterVolumeLevelScalar(Math.Max(0f, Math.Min(1f, v)), ref g); if (v > 0) { Ep().SetMute(false, ref g); } }
     public static void ToggleMute() { Guid g = Guid.Empty; Ep().SetMute(!Muted(), ref g); }
+}
+
+// ---------- Wi-Fi / Bluetooth radyoları (Windows.Devices.Radios) ----------
+public static class AdaRadios {
+    static System.Collections.Generic.IReadOnlyList<Windows.Devices.Radios.Radio> radios;
+    static DateTime fetched = DateTime.MinValue;
+    static System.Collections.Generic.IReadOnlyList<Windows.Devices.Radios.Radio> List() {
+        // Radyo listesi nadiren değişir (adaptör takılıp çıkarılınca); durumu nesneden canlı okunur
+        if (radios == null || (DateTime.UtcNow - fetched).TotalSeconds > 60) {
+            try { Program.AwaitOp(Windows.Devices.Radios.Radio.RequestAccessAsync()); } catch { }
+            radios = Program.AwaitOp(Windows.Devices.Radios.Radio.GetRadiosAsync());
+            fetched = DateTime.UtcNow;
+        }
+        return radios;
+    }
+    static Windows.Devices.Radios.Radio Find(Windows.Devices.Radios.RadioKind k) {
+        foreach (var r in List()) if (r.Kind == k) return r;
+        return null;
+    }
+    static string St(Windows.Devices.Radios.Radio r) { return r == null ? "none" : r.State == Windows.Devices.Radios.RadioState.On ? "on" : "off"; }
+    public static string Json() {
+        return "{\"type\":\"radios\",\"wifi\":\"" + St(Find(Windows.Devices.Radios.RadioKind.WiFi)) + "\",\"bt\":\"" + St(Find(Windows.Devices.Radios.RadioKind.Bluetooth)) + "\"}";
+    }
+    // "radio wifi|bt on|off"
+    public static void Set(string kind, bool on) {
+        var r = Find(kind == "bt" ? Windows.Devices.Radios.RadioKind.Bluetooth : Windows.Devices.Radios.RadioKind.WiFi);
+        if (r != null) Program.AwaitOp(r.SetStateAsync(on ? Windows.Devices.Radios.RadioState.On : Windows.Devices.Radios.RadioState.Off));
+    }
+}
+
+// ---------- Bluetooth ses cihazlarına bağlan / bağlantıyı kes ----------
+// Windows'un herkese açık bir "bağlan" API'si yok; ses sürücüsünün KSPROPERTY_ONESHOT_RECONNECT /
+// DISCONNECT özelliği kullanılır (ToothTray ile aynı yöntem). Yalnızca eşleşmiş ses cihazları.
+[Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IDeviceTopology {
+    int GetConnectorCount(out uint n);
+    int GetConnector(uint i, out IConnector c);
+}
+[Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IConnector {
+    int _GetType(); int _GetDataFlow(); int _ConnectTo(); int _Disconnect(); int _IsConnected();
+    int GetConnectedTo(out IConnector c);
+    int _GetConnectorIdConnectedTo();
+    int GetDeviceIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+}
+[Guid("AE2DE0E4-5BCA-4F2D-AA46-5D13F8FDB3A9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IPart {
+    int _GetName(); int _GetLocalId(); int _GetGlobalId(); int _GetPartType(); int _GetSubType();
+    int _GetControlInterfaceCount(); int _GetControlInterface(); int _EnumPartsIncoming(); int _EnumPartsOutgoing(); int _GetTopologyObject();
+    int Activate(int clsCtx, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+}
+[Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown), ComImport]
+interface IKsControl {
+    int KsProperty(ref KsProp p, int len, IntPtr data, int dataLen, out int ret);
+}
+[StructLayout(LayoutKind.Sequential)] struct KsProp { public Guid Set; public int Id; public int Flags; }
+
+public static class AdaBt {
+    class Dev { public string name, key; public bool connected; public IKsControl ks; }
+    static System.Collections.Generic.List<Dev> devs = new System.Collections.Generic.List<Dev>();
+
+    static System.Collections.Generic.List<Dev> Scan() {
+        var list = new System.Collections.Generic.List<Dev>();
+        var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        IMMDeviceCollection col;
+        // Bağlı olmayan BT cihazları "takılı değil" durumunda kalır; hepsini tara
+        if (en.EnumAudioEndpoints(0, 0xF, out col) != 0) return list;
+        uint n; col.GetCount(out n);
+        for (uint i = 0; i < n; i++) {
+            try {
+                IMMDevice d; if (col.Item(i, out d) != 0) continue;
+                Guid iid = typeof(IDeviceTopology).GUID; object o;
+                if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) continue;
+                var topo = (IDeviceTopology)o;
+                IConnector c; if (topo.GetConnector(0, out c) != 0) continue;
+                string filter; if (c.GetDeviceIdConnectedTo(out filter) != 0 || filter == null) continue;
+                // Yalnızca stereo (A2DP) uç: BTHENUM. Eller serbest (BTHHFENUM) aynı cihazın ikinci ucu.
+                if (filter.IndexOf("bthenum", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                IConnector other; if (c.GetConnectedTo(out other) != 0) continue;
+                Guid ksId = typeof(IKsControl).GUID; object kso;
+                if (((IPart)other).Activate(23, ref ksId, out kso) != 0) continue;
+                string id; d.GetId(out id);
+                string name = AdaVolume.NameOf(d) ?? id;
+                // "Kulaklık (WH-1000XM4)" → "WH-1000XM4"
+                int p = name.IndexOf('('); if (p >= 0 && name.EndsWith(")")) name = name.Substring(p + 1, name.Length - p - 2);
+                bool active = AdaVolume.StateOf(d) == 1;
+                var ex = list.Find(x => x.key == filter);
+                if (ex != null) { ex.connected |= active; continue; }
+                list.Add(new Dev { name = name, key = filter, connected = active, ks = (IKsControl)kso });
+            } catch { }
+        }
+        return list;
+    }
+    public static string Json() {
+        devs = Scan();
+        var sb = new System.Text.StringBuilder("{\"type\":\"btdevs\",\"list\":[");
+        for (int i = 0; i < devs.Count; i++) {
+            if (i > 0) sb.Append(',');
+            sb.Append("{\"i\":").Append(i).Append(",\"name\":").Append(Program.J(devs[i].name)).Append(",\"on\":").Append(devs[i].connected ? "true" : "false").Append('}');
+        }
+        return sb.Append("]}").ToString();
+    }
+    // "bt <sıra> on|off"
+    public static void Connect(int i, bool on) {
+        if (i < 0 || i >= devs.Count) return;
+        var prop = new KsProp { Set = new Guid("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D"), Id = on ? 0 : 1, Flags = 1 /* GET */ };
+        int ret; devs[i].ks.KsProperty(ref prop, Marshal.SizeOf(prop), IntPtr.Zero, 0, out ret);
+    }
 }
 
 // Her monitörde tam ekran / büyütülmüş pencere olup olmadığını bulur
@@ -391,6 +504,7 @@ public static class Program {
     static volatile bool forceMedia = true;
 
     // WinRT işlemini bekle (System.Runtime.WindowsRuntime'ın AsTask'ı tek parça Windows.winmd istiyor)
+    public static T AwaitOp<T>(IAsyncOperation<T> op) { return Await(op); }
     static T Await<T>(IAsyncOperation<T> op) {
         using (var done = new ManualResetEvent(false)) {
             op.Completed = (a, st) => done.Set();
@@ -476,6 +590,11 @@ public static class Program {
         } catch { AdaVolume.Reset(); }
     }
 
+    static string lastRadios = "";
+    static void PollRadios() {
+        try { string j = AdaRadios.Json(); if (j != lastRadios) { lastRadios = j; Emit(j); } } catch { }
+    }
+
     static string lastMic = "";
     static void PollMic() {
         var m = AdaVolume.MicMuted();
@@ -545,6 +664,19 @@ public static class Program {
             return;
         }
         if (line == "sleep") { SetSuspendState(false, false, false); return; }
+        if (line.StartsWith("radio ")) {
+            var a = line.Split(' ');
+            if (a.Length == 3) AdaRadios.Set(a[1], a[2] == "on");
+            lastRadios = ""; PollRadios();
+            return;
+        }
+        if (line == "btdevs") { Emit(AdaBt.Json()); return; }
+        if (line == "radios") { lastRadios = ""; PollRadios(); return; }
+        if (line.StartsWith("bt ")) {
+            var a = line.Split(' '); int i;
+            if (a.Length == 3 && int.TryParse(a[1], out i)) AdaBt.Connect(i, a[2] == "on");
+            return;
+        }
         if (line.StartsWith("ocr ")) { Ocr(line.Substring(4)); return; }
         if (line.StartsWith("vol ")) {
             float v; if (float.TryParse(line.Substring(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) AdaVolume.SetLevel(v);
@@ -575,6 +707,7 @@ public static class Program {
             if (AdaInput.Closed) return 0; // Electron kapandı
             PollVolume();
             if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
+            if (tick % 10 == 0) PollRadios(); // Wi-Fi / Bluetooth başka yerden açılıp kapanırsa
             if (forceMedia || tick % 5 == 0) {
                 forceMedia = false;
                 try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }

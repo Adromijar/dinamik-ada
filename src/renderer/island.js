@@ -34,6 +34,8 @@ const ICON = {
   micOff: P('M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23A6.9 6.9 0 0 0 19 11zm-4.02.17L9 5.18V5a3 3 0 0 1 6 0v6l-.02.17zM4.27 3 3 4.27l6.01 6.01V11a3 3 0 0 0 3 3c.23 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52a5.3 5.3 0 0 1-5.3-5.1H5a7 7 0 0 0 6 6.9V21h2v-3.1a6.9 6.9 0 0 0 2.54-.9L19.73 21 21 19.73 4.27 3z'),
   power: P('M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.42-5.42L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z'),
   ocr: P('M4 4h5V2H4a2 2 0 0 0-2 2v5h2V4zm16-2h-5v2h5v5h2V4a2 2 0 0 0-2-2zM4 15H2v5a2 2 0 0 0 2 2h5v-2H4v-5zm16 5h-5v2h5a2 2 0 0 0 2-2v-5h-2v5zM7 7h10v2.5h-2V9h-2v6h1.5v2h-5v-2H11V9H9v.5H7z'),
+  bt: P('M17.7 7.7 12 2h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3 4.3-4.3zM13 5.8l1.9 1.9L13 9.6V5.8zm1.9 10.5L13 18.2v-3.8l1.9 1.9z'),
+  btOff: P('M13 5.8l1.9 1.9-1.6 1.6 1.4 1.4 3-3L12 2h-1v5l2 2V5.8zM5.4 4 4 5.4l6.6 6.6L5 17.6 6.4 19l4.6-4.6V22h1l4.3-4.3 2.3 2.3 1.4-1.4L5.4 4zm7.6 14.2v-3.8l1.9 1.9L13 18.2z'),
   check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
@@ -59,7 +61,7 @@ const S = {
   battery: null, online: navigator.onLine,
   timer: { total: 0, endAt: 0, remaining: 0, running: false },
   visible: true, weather: null, calendar: null, fired: new Set(),
-  stats: null, clips: [], outputs: [], mic: null, power: null,
+  stats: null, clips: [], outputs: [], mic: null, power: null, radios: null, btdevs: [],
   cfg: { reminderMin: 10, appearance: 'glass', idleAlpha: 45, hoverAlpha: 70, accent: 'auto', tint: 30, grad1: '#5e5ce6', grad2: '#bf5af2', customTools: [], showStats: true, tools: ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes'], awake: false },
   geo: { dx: 0, dy: 0, dw: 1920, dh: 1080 },
   wallAccent: null,
@@ -196,6 +198,10 @@ function applyLook() {
   // Otomatik vurgu: gradyan temasında gradyanın ilk rengi, değilse duvar kâğıdından
   const ui = c.accent !== 'auto' ? c.accent : c.appearance === 'gradient' ? (c.grad1 || '#5e5ce6') : S.wallAccent ? `rgb(${S.wallAccent.join(',')})` : '#0a84ff';
   root.setProperty('--ui', ui);
+  root.setProperty('--icon', c.iconColor && c.iconColor !== 'auto' ? c.iconColor : 'var(--ui-soft)');
+  root.setProperty('--back', ((c.tileAlpha || 0) / 100).toFixed(2));
+  document.body.classList.toggle('backed', (c.tileAlpha || 0) > 0);
+  for (const a of ['flow', 'shimmer', 'pulse']) document.body.classList.toggle('anim-' + a, c.anim === a);
   render();
 }
 
@@ -587,9 +593,11 @@ $('s-out').onclick = () => { bridge.tool('outs'); showPage('audio'); };
 
 function updateNet() {
   const n = $('s-net');
-  n.innerHTML = S.online ? ICON.wifi : ICON.wifiOff;
+  const wifi = S.radios ? S.radios.wifi : 'none';
+  n.innerHTML = S.online && wifi !== 'off' ? ICON.wifi : ICON.wifiOff;
   n.classList.toggle('off', !S.online);
-  n.title = S.online ? 'Çevrimiçi' : 'Çevrimdışı';
+  n.classList.toggle('dim', wifi === 'off');
+  n.title = (S.online ? 'Çevrimiçi' : 'Çevrimdışı') + (wifi === 'none' ? '' : wifi === 'on' ? ' · Wi-Fi açık — kapatmak için tıkla' : ' · Wi-Fi kapalı — açmak için tıkla');
 }
 window.addEventListener('online', () => { S.online = true; updateNet(); notify({ title: 'Bağlandı', body: 'İnternet bağlantısı geri geldi.', icon: 'wifi', color: '#30d158', duration: 3000 }); });
 window.addEventListener('offline', () => { S.online = false; updateNet(); notify({ title: 'Bağlantı yok', body: 'İnternet bağlantısı kesildi.', icon: 'wifiOff', color: '#ff453a', duration: 4000 }); });
@@ -981,6 +989,7 @@ $('notes-in').addEventListener('input', () => {
 });
 
 function updateExpanded() {
+  if (S.radios && S.radios.bt === 'on') bridge.tool('btdevs'); // açılınca bağlantı durumlarını tazele
   updateMediaUI();
   timerUI();
   updateClock();
@@ -1003,6 +1012,37 @@ function renderOutputs() {
   }
   if (S.page === 'audio') render();
 }
+
+// ---------- Wi-Fi / Bluetooth ----------
+function onRadios(r) {
+  S.radios = r;
+  const bt = $('s-bt');
+  bt.hidden = r.bt === 'none';
+  bt.innerHTML = r.bt === 'on' ? ICON.bt : ICON.btOff;
+  bt.classList.toggle('on', r.bt === 'on');
+  bt.title = r.bt === 'on' ? 'Bluetooth açık — kapatmak için tıkla' : 'Bluetooth kapalı — açmak için tıkla';
+  updateNet();
+  renderBt();
+}
+function renderBt() {
+  const box = $('x-bt');
+  const on = S.radios && S.radios.bt === 'on';
+  box.hidden = !on || !S.btdevs.length;
+  box.innerHTML = '';
+  if (box.hidden) { render(); return; }
+  for (const d of S.btdevs) {
+    const b = document.createElement('button');
+    b.className = 'chip bt' + (d.on ? ' on' : '');
+    b.title = d.on ? 'Bağlı — bağlantıyı kesmek için tıkla' : 'Bağlanmak için tıkla';
+    b.innerHTML = `<span class="ic">${ICON.bt}</span><span class="ellipsis"></span>`;
+    b.lastChild.textContent = d.name;
+    b.onclick = () => { b.classList.add('wait'); bridge.tool('bt', { i: d.i, on: !d.on }); };
+    box.appendChild(b);
+  }
+  render();
+}
+$('s-bt').onclick = () => S.radios && bridge.tool('radio', { kind: 'bt', on: S.radios.bt !== 'on' });
+$('s-net').onclick = () => S.radios && S.radios.wifi !== 'none' && bridge.tool('radio', { kind: 'wifi', on: S.radios.wifi !== 'on' });
 
 // ---------- Mikrofon ----------
 function onMic(m) {
@@ -1057,7 +1097,10 @@ bridge.onSys((m) => {
   else if (m.type === 'volume') onVolume(m);
   else if (m.type === 'outputs') { S.outputs = m.list || []; renderOutputs(); }
   else if (m.type === 'mic') onMic(m);
+  else if (m.type === 'radios') onRadios(m);
+  else if (m.type === 'btdevs') { S.btdevs = m.list || []; renderBt(); }
 });
+bridge.toolGet('radios').then((r) => { if (r && !S.radios) onRadios(r); });
 bridge.onPower && bridge.onPower((p) => { S.power = p; powerUI(); updateTiles(); });
 bridge.toolGet('power').then((p) => { S.power = p || null; powerUI(); updateTiles(); });
 bridge.toolGet('mic').then((m) => { if (m && !S.mic) onMic(m); });
