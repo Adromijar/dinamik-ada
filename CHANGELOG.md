@@ -2,6 +2,26 @@
 
 > Dinamik Ada **geliştirme aşamasında**. Hatalar ve yarım kalmış özellikler olabilir; geri bildirimleriniz için [Issues](../../issues) sayfasını kullanın.
 
+## 0.4.9
+- Bluetooth sayfasında bağlı cihaza tıklayınca bağlantı kesilir; bağlı olmayan cihaz için yol gösterir (Windows uygulamaların cihaz bağlamasına izin vermiyor).
+- Bluetooth sayfası açıkken liste birkaç saniyede bir yenilenir.
+
+## 0.4.8
+- Wi-Fi / Bluetooth sayfaları sabit boyutta; tıklayınca ada küçülüp ana sayfaya dönmüyor.
+
+## 0.4.7
+- **Wi-Fi sayfası:** aç/kapat düğmesi, çevredeki ağlar (sinyal, kilit), tıklayıp bağlanma, gerekirse şifre sorma. Windows 11 ağ listesi için konum iznini istiyor; sayfada ayarı açan düğme var.
+- **Bluetooth sayfası:** aç/kapat düğmesi ve eşleşmiş tüm cihazlar (kulaklık, hoparlör, gamepad...) bağlı/bağlı değil durumuyla.
+- DualSense pili (kumanda Steam veya oyun tarafından gelişmiş moda alındığında).
+
+## 0.4.5 – 0.4.6
+- Bluetooth cihazların pili (Windows'un bildirdiği), ortalanmış cihaz grubu.
+- %20 ve altında kırmızı + bildirim, şarjda yeşil ve ⚡.
+- Pil yüzdeleri küçük adada da görünür.
+
+## 0.4.4
+- Kablosuz fare ve kulaklık pil yüzdesi (ASUS ROG fareler doğrudan, Razer kulaklıklar Synapse üzerinden).
+
 ## 0.4.3
 - Ses simgesinin yanında ses yüzdesi (susturulunca %0).
 - **RAM boşalt** aracı: yeni "RAM" kutucuğu veya RAM çubuğuna tıklama. Uygulamaların kullanılmayan belleğini serbest bırakır, ne kadar boşaldığını bildirir.

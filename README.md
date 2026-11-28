@@ -20,7 +20,8 @@
 | Fareyle üzerine gelince | Medya kontrolleri, araç kutucukları, hava durumu, ses kaydırıcısı, CPU / RAM / ağ hızı |
 
 - **Araçlar:** zamanlayıcı, takvim, ekran görüntüsü, renk seçici (ekrandan HEX), pano geçmişi, ekranı uyanık tutma, hesap makinesi, notlar, mikrofonu sustur, ekrandan yazı kopyalama (OCR), kapatma/uyku zamanlayıcısı, RAM boşaltma. Ayarlardan açılıp kapatılabilir.
-- **Hızlı kontroller:** ses yüzdesi ve kaydırıcısı, ses çıkışı değiştirme (kulaklık ↔ hoparlör), Wi-Fi ve Bluetooth aç/kapat, Bluetooth ses cihazları arasında geçiş.
+- **Hızlı kontroller:** ses yüzdesi ve kaydırıcısı, ses çıkışı değiştirme (kulaklık ↔ hoparlör), Wi-Fi ve Bluetooth sayfaları (aç/kapat, ağlara bağlanma, eşleşmiş cihazlar).
+- **Cihaz pilleri:** kablosuz fare, kulaklık, Bluetooth cihazlar ve DualSense pil yüzdesi; %20'de uyarı, şarjda ⚡.
 - **Takvim:** ay görünümü; etkinlik olan günlerde nokta, seçilen günün etkinlikleri ve notları yanda.
 - **Sistem bilgisi:** CPU, RAM ve ağ indirme/yükleme hızı. İsterseniz boştaki adada da CPU/RAM.
 - **Medya:** Chrome, Edge, Spotify, VLC vb. Windows medya oturumu olan her şey. Birden çok kaynak varsa çalanı seçer.
