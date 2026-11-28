@@ -280,6 +280,9 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .switch.on { background: #30d158; }
 .switch.on::after { transform: translateX(16px); }
 .pw-row { display: flex; gap: 6px; margin-top: 8px; }
+.pw-row[hidden] { display: none; }
+/* İçerik değişince (tarama, aç/kapat) ada küçülüp imleç dışarıda kalmasın */
+#wifi-list, #bt-list { min-height: 200px; }
 .pw-row .text-in { flex: 1; height: 32px; min-height: 0; resize: none; padding: 6px 10px; }
 #p-wifi .chips, #p-bt .chips { margin-top: 8px; }
 
