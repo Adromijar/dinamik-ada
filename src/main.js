@@ -686,6 +686,7 @@ function startHelper() {
     else {
       if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
       if (['mic', 'volume', 'radios', 'devbatt'].includes(msg.type)) lastSys[msg.type] = msg;
+      if (msg.type === 'devbatt') onDevBatt(msg);
       send('sys', msg);
     }
   });
@@ -701,6 +702,17 @@ function startHelper() {
 
 // ---------- RAM boşaltma ----------
 let ramBefore = 0;
+// ---------- Kablosuz cihaz pili: %20'ye inince bir kez uyar ----------
+const lowWarned = new Set();
+function onDevBatt(msg) {
+  for (const d of msg.list || []) {
+    if (d.charging || d.level > 20) { lowWarned.delete(d.name); continue; }
+    if (lowWarned.has(d.name)) continue;
+    lowWarned.add(d.name);
+    send('notify', { title: 'Pil azaldı', body: `${d.name}: %${d.level}`, icon: d.kind, color: '#ff453a', duration: 6000 });
+  }
+}
+
 function onTrimmed() {
   // Windows boşalan sayfaları bir anda serbest bırakır; kısa bekleyip farkı ölç
   setTimeout(() => {

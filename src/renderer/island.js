@@ -39,6 +39,8 @@ const ICON = {
   ram: P('M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1v2h-2v-2h-2v2h-2v-2h-2v2H9v-2H7v2H5v-2H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm1 2v6h14V9H5zm2 1h2v4H7zm4 0h2v4h-2zm4 0h2v4h-2z'),
   mouse: P('M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z'),
   headset: P('M12 1a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h3v-8H5v-2a7 7 0 0 1 14 0v2h-4v8h3a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z'),
+  gamepad: P('M7.5 6h9a5.5 5.5 0 0 1 5.4 6.5l-.9 4.9a2.4 2.4 0 0 1-4.2 1.1L14.6 16H9.4l-2.2 2.5a2.4 2.4 0 0 1-4.2-1.1l-.9-4.9A5.5 5.5 0 0 1 7.5 6zM7 9v2H5v2h2v2h2v-2h2v-2H9V9H7zm8.5 1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z'),
+  keyboard: P('M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zM5 11h2v2H5v-2zm0-3h2v2H5V8zm11 8H8v-2h8v2zm0-3h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z'),
   check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
@@ -1027,8 +1029,8 @@ function onDevBatt(m) {
     const s = document.createElement('span');
     s.className = 'dev';
     s.title = `${d.name} · %${lvl}${d.charging ? ' · şarj oluyor' : ''}`;
-    s.style.color = d.charging ? '#30d158' : lvl <= 15 ? '#ff453a' : '';
-    s.innerHTML = `<span class="ic">${ICON[d.kind] || ICON.bolt}</span>`;
+    s.style.color = d.charging ? '#30d158' : lvl <= 20 ? '#ff453a' : '';
+    s.innerHTML = `<span class="ic">${ICON[d.kind] || ICON.bolt}</span>` + (d.charging ? `<span class="ic bolt">${ICON.bolt}</span>` : '');
     s.append('%' + lvl);
     return s;
   }));

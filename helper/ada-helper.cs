@@ -173,6 +173,48 @@ public static class AdaDevBatt {
         return "{\"kind\":\"" + kind + "\",\"name\":" + Program.J(name) + ",\"level\":" + level + ",\"charging\":" + (charging ? "true" : "false") + "}";
     }
 
+    // Bluetooth cihazlar (kulaklık, gamepad, fare...): Windows pil yüzdesini aygıt özelliği olarak tutar
+    [StructLayout(LayoutKind.Sequential)] struct DEVPROPKEY { public Guid fmtid; public uint pid; }
+    [StructLayout(LayoutKind.Sequential)] struct SPDI { public int cb; public Guid g; public uint inst; public IntPtr r; }
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, EntryPoint = "SetupDiGetClassDevsW")] static extern IntPtr SetupDiGetAllDevs(IntPtr g, IntPtr e, IntPtr h, int f);
+    [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInfo(IntPtr s, int i, ref SPDI d);
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, EntryPoint = "SetupDiGetDevicePropertyW")] static extern bool GetProp(IntPtr s, ref SPDI d, ref DEVPROPKEY k, out uint type, byte[] buf, int size, out int req, int flags);
+    static readonly Guid BattKey = new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5");
+    static readonly Guid NameKey = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
+
+    static string Kind(string name) {
+        var n = name.ToLowerInvariant();
+        if (System.Text.RegularExpressions.Regex.IsMatch(n, "controller|gamepad|xbox|dualsense|dualshock|joy-con|pro con|8bitdo")) return "gamepad";
+        if (System.Text.RegularExpressions.Regex.IsMatch(n, "mouse|fare|keris|harpe|viper|deathadder|basilisk|mx master|g pro|g30")) return "mouse";
+        if (System.Text.RegularExpressions.Regex.IsMatch(n, "keyboard|klavye")) return "keyboard";
+        if (System.Text.RegularExpressions.Regex.IsMatch(n, "shark|kraken|barracuda|nari|hammerhead|headset|headphone|kulaklık|buds|airpods|wh-|wf-|jbl|soundcore|qc|bose|beats|opus|hands-free")) return "headset";
+        return "device";
+    }
+
+    static void Bluetooth(System.Collections.Generic.List<string> items, System.Collections.Generic.HashSet<string> seen) {
+        IntPtr s = SetupDiGetAllDevs(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0x6); // ALLCLASSES | PRESENT
+        try {
+            var d = new SPDI(); d.cb = Marshal.SizeOf(d);
+            var bk = new DEVPROPKEY { fmtid = BattKey, pid = 2 };
+            var buf = new byte[512];
+            for (int i = 0; SetupDiEnumDeviceInfo(s, i, ref d); i++) {
+                uint t; int req;
+                if (!GetProp(s, ref d, ref bk, out t, buf, buf.Length, out req, 0) || t != 3) continue; // DEVPROP_TYPE_BYTE
+                int lvl = buf[0];
+                if (lvl <= 0 || lvl > 100) continue;
+                string name = null;
+                foreach (uint pid in new uint[] { 14, 2 }) { // FriendlyName, DeviceDesc
+                    var nk = new DEVPROPKEY { fmtid = NameKey, pid = pid };
+                    if (GetProp(s, ref d, ref nk, out t, buf, buf.Length, out req, 0) && t == 0x12) { name = System.Text.Encoding.Unicode.GetString(buf, 0, Math.Max(0, req - 2)); break; }
+                }
+                if (string.IsNullOrEmpty(name)) name = "Bluetooth";
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"\s*(Hands-Free( AG)?( Audio)?|Stereo|Avrcp Transport)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!seen.Add(name.ToLowerInvariant())) continue; // aynı cihazın birden çok aygıt düğümü olur
+                items.Add(Item(Kind(name), name, lvl, false)); // shortcut: Windows BT için şarj durumu vermiyor
+            }
+        } finally { SetupDiDestroyDeviceInfoList(s); }
+    }
+
     public static string Json() {
         var items = new System.Collections.Generic.List<string>();
         var paths = Paths();
@@ -209,6 +251,11 @@ public static class AdaDevBatt {
                     items.Add(Item(kind, name, int.Parse(lv[lv.Count - 1].Groups[1].Value), ch.Count > 0 && ch[ch.Count - 1].Groups[1].Value != "0"));
                 }
             }
+        } catch { }
+        try {
+            var seen = new System.Collections.Generic.HashSet<string>();
+            foreach (var it in items) { var m = System.Text.RegularExpressions.Regex.Match(it, "\"name\":\"([^\"]*)\""); if (m.Success) seen.Add(m.Groups[1].Value.ToLowerInvariant()); }
+            Bluetooth(items, seen);
         } catch { }
         return "{\"type\":\"devbatt\",\"list\":[" + string.Join(",", items) + "]}";
     }

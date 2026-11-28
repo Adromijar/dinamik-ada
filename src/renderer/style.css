@@ -229,11 +229,12 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 #x-stats { display: flex; align-items: center; gap: 14px; padding-top: 9px; font-size: 11.5px; }
 #x-stats[hidden] { display: none; }
 .stat { display: flex; align-items: center; gap: 6px; }
-#s-dev { display: inline-flex; gap: 12px; }
+#s-dev { flex: 1; display: flex; flex-direction: row-reverse; justify-content: center; gap: 12px; } /* ortada; yeni cihazlar sola eklenir */
 #s-dev:empty { display: none; }
 #s-dev .dev { display: inline-flex; align-items: center; gap: 3px; }
 #s-dev .ic { width: 14px; height: 14px; display: inline-flex; }
 #s-dev .ic svg { width: 14px; height: 14px; fill: currentColor; }
+#s-dev .ic.bolt { width: 9px; margin-left: -2px; }
 #x-stats .stat:nth-child(2) { cursor: pointer; border-radius: 6px; }
 #x-stats .stat:nth-child(2):hover .stat-k { color: var(--ui-soft); }
 .stat-k { color: var(--muted); font-weight: 600; font-size: 10.5px; letter-spacing: .3px; }
@@ -243,6 +244,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .meter i.crit { background: var(--red); }
 .stat-v { min-width: 30px; }
 .stat.net { margin-left: auto; gap: 10px; color: var(--muted); }
+#s-dev:not(:empty) + .stat.net { margin-left: 0; }
 
 /* Zamanlayıcı sayfası */
 .t-big { font-size: 44px; font-weight: 300; text-align: center; letter-spacing: 1px; margin: 4px 0 14px; }
