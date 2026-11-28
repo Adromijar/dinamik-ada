@@ -1073,6 +1073,8 @@ function renderBt() {
   }
   render();
 }
+// Bluetooth sayfası açıkken cihaz durumlarını tazele (biri açılıp kapanırsa görünsün)
+setInterval(() => { if (S.page === 'bt' && document.body.classList.contains('hot') && S.radios && S.radios.bt === 'on') bridge.tool('btdevs'); }, 3000);
 function devKind(name) {
   const n = name.toLowerCase();
   if (/controller|gamepad|xbox|dualsense|dualshock|joy-con|8bitdo/.test(n)) return 'gamepad';
@@ -1091,10 +1093,16 @@ function renderBtPage() {
   const others = (S.btpaired || []).filter((d) => !audioNames.has(d.name.toLowerCase()));
   if (!S.btdevs.length && !others.length) { box.innerHTML = '<div class="muted small center">Eşleşmiş cihaz yok</div>'; return; }
   for (const d of others) {
-    // Ses dışı cihazlar (gamepad, klavye...): Windows'un genel bir "bağlan" komutu yok, yalnızca durum
-    const b = document.createElement('div');
+    // Windows uygulamaların cihaz bağlamasına izin vermiyor: bağlıysa kes, değilse Bluetooth ayarlarına yönlendir
+    const b = document.createElement('button');
     b.className = 'clip out' + (d.on ? ' sel' : '');
-    b.title = d.on ? 'Bağlı' : 'Bağlı değil — cihazın kendisinden bağlanın';
+    b.title = d.on ? 'Bağlı — bağlantıyı kesmek için tıkla' : 'Bağlanmak için cihazı açın ya da Bluetooth ayarlarından Bağlan';
+    b.onclick = () => {
+      if (d.on && d.addr) { b.classList.add('wait'); b.lastChild.textContent = 'Kesiliyor…'; bridge.tool('btdisc', d.addr); return; }
+      const pad = devKind(d.name) === 'gamepad';
+      notify({ title: d.name, body: pad ? 'Bağlamak için kumandanın PS / Home tuşuna basın' : 'Windows Bluetooth ayarlarında "Bağlan"a basın', icon: 'bt', duration: 4500 });
+      if (!pad) bridge.tool('settings', 'bluetooth');
+    };
     b.innerHTML = `<span class="ic">${ICON[devKind(d.name)] || ICON.bt}</span><span class="ellipsis"></span><span class="spacer"></span><span class="small">${d.on ? 'Bağlı' : 'Bağlı değil'}</span>`;
     b.children[1].textContent = d.name;
     box.appendChild(b);
@@ -1237,6 +1245,7 @@ bridge.onSys((m) => {
   else if (m.type === 'radios') onRadios(m);
   else if (m.type === 'devbatt') onDevBatt(m);
   else if (m.type === 'btdevs') { S.btdevs = m.list || []; renderBt(); }
+  else if (m.type === 'btdisc') { if (!m.ok) notify({ title: 'Bağlantı kesilemedi', body: 'Windows isteği reddetti', icon: 'bt', color: '#ff453a', duration: 3500 }); }
   else if (m.type === 'btpaired') { S.btpaired = m.list || []; renderBtPage(); if (S.page === 'bt') render(); }
   else if (m.type === 'wifi') onWifi(m);
   else if (m.type === 'wificonn') onWifiConn(m);

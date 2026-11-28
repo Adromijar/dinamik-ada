@@ -410,6 +410,9 @@ ipcMain.on('tool', (_e, name, arg) => {
     case 'btdevs':
       helperCommand('btdevs');
       break;
+    case 'btdisc':
+      if (typeof arg === 'string' && /^[0-9A-F]{12}$/i.test(arg)) helperCommand('btdisc ' + arg);
+      break;
     case 'wifiscan':
       helperCommand('wifi scan');
       break;

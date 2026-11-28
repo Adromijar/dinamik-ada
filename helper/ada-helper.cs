@@ -240,6 +240,21 @@ public static class AdaDevBatt {
     [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInstanceId(IntPtr s, ref SPDI d, System.Text.StringBuilder id, int size, out int req);
 
     // Eşleşmiş tüm Bluetooth cihazları (gamepad, klavye vb. dahil): her biri BTHENUM\DEV_ / BTHLE\DEV_ düğümü
+    // Bağlı bir Bluetooth cihazının bağlantısını kes (eşleşme kalır). Bağlanmayı Windows uygulamalara açmıyor.
+    [StructLayout(LayoutKind.Sequential)] struct FRP { public int dwSize; }
+    [DllImport("bthprops.cpl")] static extern IntPtr BluetoothFindFirstRadio(ref FRP p, out IntPtr radio);
+    [DllImport("bthprops.cpl")] static extern bool BluetoothFindRadioClose(IntPtr f);
+    [DllImport("kernel32.dll")] static extern bool DeviceIoControl(IntPtr h, uint code, ref ulong inBuf, int inSize, IntPtr outBuf, int outSize, out int ret, IntPtr ov);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    public static bool Disconnect(string hex) {
+        var p = new FRP { dwSize = 4 }; IntPtr radio;
+        IntPtr f = BluetoothFindFirstRadio(ref p, out radio);
+        if (f == IntPtr.Zero) return false;
+        BluetoothFindRadioClose(f);
+        try { ulong a = Convert.ToUInt64(hex, 16); int r; return DeviceIoControl(radio, 0x41000C /* IOCTL_BTH_DISCONNECT_DEVICE */, ref a, 8, IntPtr.Zero, 0, out r, IntPtr.Zero); }
+        finally { CloseHandle(radio); }
+    }
+
     public static string Paired() {
         var items = new System.Collections.Generic.List<string>();
         var seen = new System.Collections.Generic.HashSet<string>();
@@ -258,7 +273,8 @@ public static class AdaDevBatt {
                 string name = System.Text.Encoding.Unicode.GetString(buf, 0, Math.Max(0, req - 2));
                 if (name.Length == 0 || !seen.Add(name)) continue;
                 bool on = GetProp(s, ref d, ref ck, out t, buf, buf.Length, out req, 0) && t == 0x11 && buf[0] != 0;
-                items.Add("{\"name\":" + Program.J(name) + ",\"on\":" + (on ? "true" : "false") + "}");
+                var am = System.Text.RegularExpressions.Regex.Match(iid, @"DEV_([0-9A-F]{12})");
+                items.Add("{\"name\":" + Program.J(name) + ",\"on\":" + (on ? "true" : "false") + ",\"addr\":\"" + (am.Success ? am.Groups[1].Value : "") + "\"}");
             }
         } finally { SetupDiDestroyDeviceInfoList(s); }
         return "{\"type\":\"btpaired\",\"list\":[" + string.Join(",", items) + "]}";
@@ -963,6 +979,12 @@ public static class Program {
             return;
         }
         if (line == "devbatt") { lastDevBatt = ""; PollDevBatt(); return; }
+        if (line.StartsWith("btdisc ")) {
+            bool ok = AdaDevBatt.Disconnect(line.Substring(7));
+            Emit("{\"type\":\"btdisc\",\"ok\":" + (ok ? "true" : "false") + "}");
+            Thread.Sleep(1200); Emit(AdaDevBatt.Paired());
+            return;
+        }
         if (line.StartsWith("bt ")) {
             var a = line.Split(' '); int i;
             if (a.Length == 3 && int.TryParse(a[1], out i)) AdaBt.Connect(i, a[2] == "on");
