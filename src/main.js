@@ -410,6 +410,22 @@ ipcMain.on('tool', (_e, name, arg) => {
     case 'btdevs':
       helperCommand('btdevs');
       break;
+    case 'wifiscan':
+      helperCommand('wifi scan');
+      break;
+    case 'wifidisconnect':
+      helperCommand('wifi disconnect');
+      break;
+    case 'wificonnect': {
+      // SSID 1-32 bayt, WPA şifresi 8-63 karakter; stdin satırını bozmasın diye base64
+      const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+      if (arg && typeof arg.ssid === 'string' && arg.ssid && Buffer.byteLength(arg.ssid) <= 32 && (arg.pass == null || (typeof arg.pass === 'string' && arg.pass.length <= 63)))
+        helperCommand(`wifi connect ${b64(arg.ssid)}${arg.pass ? ' ' + b64(arg.pass) : ''}`);
+      break;
+    }
+    case 'settings':
+      if (['bluetooth', 'network-wifi', 'privacy-location'].includes(arg)) shell.openExternal('ms-settings:' + arg);
+      break;
     case 'bt':
       if (arg && Number.isInteger(arg.i) && arg.i >= 0 && arg.i < 64) {
         helperCommand(`bt ${arg.i} ${arg.on ? 'on' : 'off'}`);

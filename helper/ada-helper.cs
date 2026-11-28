@@ -215,6 +215,55 @@ public static class AdaDevBatt {
         } finally { SetupDiDestroyDeviceInfoList(s); }
     }
 
+    // DualSense: pil yalnızca "gelişmiş" giriş raporunda var (BT 0x31 / USB 0x01, 64+ bayt).
+    // Kumanda basit moddaysa (BT 0x01, 10 bayt) okunamaz; modu değiştirmiyoruz, DirectInput oyunlarını bozar.
+    static void DualSense(System.Collections.Generic.List<string> items, System.Collections.Generic.List<string> paths) {
+        foreach (var p in paths) {
+            if (!p.Contains("054c_pid&0ce6") && !p.Contains("vid_054c&pid_0ce6") && !p.Contains("054c_pid&0df2") && !p.Contains("vid_054c&pid_0df2")) continue; // DualSense / Edge
+            try {
+                using (var h = CreateFile(p, 0x80000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero)) {
+                    if (h.IsInvalid) continue;
+                    using (var fs = new FileStream(h, FileAccess.Read, 100, true)) {
+                        var b = new byte[100]; var ar = fs.BeginRead(b, 0, 100, null, null);
+                        if (!ar.AsyncWaitHandle.WaitOne(400)) continue;
+                        int n = fs.EndRead(ar), i = b[0] == 0x31 && n >= 56 ? 54 : b[0] == 0x01 && n >= 64 && p.Contains("vid_054c") ? 53 : -1; // BT basit raporu da 0x01 ama pil içermez
+                        if (i < 0) continue;
+                        int st = b[i] >> 4, lvl = Math.Min(100, (b[i] & 0x0F) * 10 + 5);
+                        items.Add(Item("gamepad", p.Contains("0df2") ? "DualSense Edge" : "DualSense", st == 2 ? 100 : lvl, st == 1));
+                        return;
+                    }
+                }
+            } catch { }
+        }
+    }
+
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInstanceId(IntPtr s, ref SPDI d, System.Text.StringBuilder id, int size, out int req);
+
+    // Eşleşmiş tüm Bluetooth cihazları (gamepad, klavye vb. dahil): her biri BTHENUM\DEV_ / BTHLE\DEV_ düğümü
+    public static string Paired() {
+        var items = new System.Collections.Generic.List<string>();
+        var seen = new System.Collections.Generic.HashSet<string>();
+        IntPtr s = SetupDiGetAllDevs(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0x4); // ALLCLASSES (bağlı olmayanlar da)
+        try {
+            var d = new SPDI(); d.cb = Marshal.SizeOf(d);
+            var id = new System.Text.StringBuilder(512); var buf = new byte[512];
+            var ck = new DEVPROPKEY { fmtid = new Guid("83DA6326-97A6-4088-9453-A1923F573B29"), pid = 15 }; // DEVPKEY_Device_IsConnected
+            var nk = new DEVPROPKEY { fmtid = NameKey, pid = 14 };
+            for (int i = 0; SetupDiEnumDeviceInfo(s, i, ref d); i++) {
+                int req; uint t;
+                if (!SetupDiGetDeviceInstanceId(s, ref d, id, id.Capacity, out req)) continue;
+                string iid = id.ToString().ToUpperInvariant();
+                if (!iid.StartsWith(@"BTHENUM\DEV_") && !iid.StartsWith(@"BTHLE\DEV_")) continue;
+                if (!GetProp(s, ref d, ref nk, out t, buf, buf.Length, out req, 0) || t != 0x12) continue;
+                string name = System.Text.Encoding.Unicode.GetString(buf, 0, Math.Max(0, req - 2));
+                if (name.Length == 0 || !seen.Add(name)) continue;
+                bool on = GetProp(s, ref d, ref ck, out t, buf, buf.Length, out req, 0) && t == 0x11 && buf[0] != 0;
+                items.Add("{\"name\":" + Program.J(name) + ",\"on\":" + (on ? "true" : "false") + "}");
+            }
+        } finally { SetupDiDestroyDeviceInfoList(s); }
+        return "{\"type\":\"btpaired\",\"list\":[" + string.Join(",", items) + "]}";
+    }
+
     public static string Json() {
         var items = new System.Collections.Generic.List<string>();
         var paths = Paths();
@@ -255,6 +304,7 @@ public static class AdaDevBatt {
         try {
             var seen = new System.Collections.Generic.HashSet<string>();
             foreach (var it in items) { var m = System.Text.RegularExpressions.Regex.Match(it, "\"name\":\"([^\"]*)\""); if (m.Success) seen.Add(m.Groups[1].Value.ToLowerInvariant()); }
+            if (!seen.Contains("dualsense wireless controller")) DualSense(items, paths);
             Bluetooth(items, seen);
         } catch { }
         return "{\"type\":\"devbatt\",\"list\":[" + string.Join(",", items) + "]}";
@@ -286,6 +336,71 @@ public static class AdaRadios {
         var r = Find(kind == "bt" ? Windows.Devices.Radios.RadioKind.Bluetooth : Windows.Devices.Radios.RadioKind.WiFi);
         if (r != null) Program.AwaitOp(r.SetStateAsync(on ? Windows.Devices.Radios.RadioState.On : Windows.Devices.Radios.RadioState.Off));
     }
+}
+
+// ---------- Wi-Fi ağları: tara, bağlan, bağlantıyı kes ----------
+public static class AdaWifi {
+    static Windows.Devices.WiFi.WiFiAdapter ad;
+    static System.Collections.Generic.List<Windows.Devices.WiFi.WiFiAvailableNetwork> nets = new System.Collections.Generic.List<Windows.Devices.WiFi.WiFiAvailableNetwork>();
+
+    static Windows.Devices.WiFi.WiFiAdapter Adapter() {
+        if (ad == null) {
+            if (Program.AwaitOp(Windows.Devices.WiFi.WiFiAdapter.RequestAccessAsync()) != Windows.Devices.WiFi.WiFiAccessStatus.Allowed)
+                throw new Exception("location");
+            var l = Program.AwaitOp(Windows.Devices.WiFi.WiFiAdapter.FindAllAdaptersAsync());
+            if (l.Count > 0) ad = l[0];
+        }
+        return ad;
+    }
+
+    static string Current(Windows.Devices.WiFi.WiFiAdapter a) {
+        try { var p = Program.AwaitOp(a.NetworkAdapter.GetConnectedProfileAsync()); return p == null ? null : p.ProfileName; } catch { return null; }
+    }
+
+    public static string Scan() {
+        string err = null, cur = null;
+        var items = new System.Collections.Generic.List<string>();
+        try {
+            var a = Adapter();
+            if (a == null) err = "Wi-Fi bağdaştırıcısı bulunamadı";
+            else {
+                cur = Current(a);
+                Program.AwaitAct(a.ScanAsync(), 10000);
+                var list = new System.Collections.Generic.List<Windows.Devices.WiFi.WiFiAvailableNetwork>(a.NetworkReport.AvailableNetworks);
+                list.Sort((x, y) => y.NetworkRssiInDecibelMilliwatts.CompareTo(x.NetworkRssiInDecibelMilliwatts));
+                var seen = new System.Collections.Generic.HashSet<string>();
+                nets.Clear();
+                foreach (var n in list) {
+                    if (string.IsNullOrEmpty(n.Ssid) || !seen.Add(n.Ssid)) continue; // gizli ağlar ve aynı ağın diğer erişim noktaları
+                    nets.Add(n);
+                    var auth = n.SecuritySettings.NetworkAuthenticationType;
+                    bool secure = auth != Windows.Networking.Connectivity.NetworkAuthenticationType.Open80211 && auth != Windows.Networking.Connectivity.NetworkAuthenticationType.None;
+                    items.Add("{\"ssid\":" + Program.J(n.Ssid) + ",\"bars\":" + n.SignalBars + ",\"secure\":" + (secure ? "true" : "false") + ",\"on\":" + (n.Ssid == cur ? "true" : "false") + "}");
+                }
+            }
+        } catch (Exception e) { err = e.Message; }
+        return "{\"type\":\"wifi\",\"connected\":" + Program.J(cur) + ",\"error\":" + Program.J(err) + ",\"list\":[" + string.Join(",", items) + "]}";
+    }
+
+    // Kayıtlı profil varsa şifresiz bağlanır; yoksa ve ağ şifreliyse "InvalidCredential" döner, arayüz şifre sorar
+    public static string Connect(string ssid, string pass) {
+        string st;
+        try {
+            var a = Adapter();
+            var n = nets.Find(x => x.Ssid == ssid);
+            if (a == null || n == null) st = "NotFound";
+            else {
+                var kind = Windows.Devices.WiFi.WiFiReconnectionKind.Automatic;
+                var r = string.IsNullOrEmpty(pass)
+                    ? Program.AwaitOp(a.ConnectAsync(n, kind), 20000)
+                    : Program.AwaitOp(a.ConnectAsync(n, kind, new Windows.Security.Credentials.PasswordCredential { Password = pass }), 20000);
+                st = r.ConnectionStatus.ToString();
+            }
+        } catch (Exception e) { st = "Error: " + e.Message; }
+        return "{\"type\":\"wificonn\",\"ssid\":" + Program.J(ssid) + ",\"status\":" + Program.J(st) + "}";
+    }
+
+    public static void Disconnect() { try { var a = Adapter(); if (a != null) a.Disconnect(); } catch { } }
 }
 
 // ---------- Bluetooth ses cihazlarına bağlan / bağlantıyı kes ----------
@@ -644,11 +759,18 @@ public static class Program {
     static volatile bool forceMedia = true;
 
     // WinRT işlemini bekle (System.Runtime.WindowsRuntime'ın AsTask'ı tek parça Windows.winmd istiyor)
-    public static T AwaitOp<T>(IAsyncOperation<T> op) { return Await(op); }
-    static T Await<T>(IAsyncOperation<T> op) {
+    public static T AwaitOp<T>(IAsyncOperation<T> op, int ms = 5000) { return Await(op, ms); }
+    public static void AwaitAct(IAsyncAction op, int ms) {
         using (var done = new ManualResetEvent(false)) {
             op.Completed = (a, st) => done.Set();
-            if (!done.WaitOne(5000)) throw new TimeoutException("WinRT zaman aşımı");
+            if (!done.WaitOne(ms)) throw new TimeoutException("WinRT zaman aşımı");
+        }
+        if (op.Status != AsyncStatus.Completed) throw op.ErrorCode ?? new Exception("WinRT: " + op.Status);
+    }
+    static T Await<T>(IAsyncOperation<T> op, int ms = 5000) {
+        using (var done = new ManualResetEvent(false)) {
+            op.Completed = (a, st) => done.Set();
+            if (!done.WaitOne(ms)) throw new TimeoutException("WinRT zaman aşımı");
         }
         if (op.Status != AsyncStatus.Completed) throw op.ErrorCode ?? new Exception("WinRT: " + op.Status);
         return op.GetResults();
@@ -829,8 +951,17 @@ public static class Program {
             lastRadios = ""; PollRadios();
             return;
         }
-        if (line == "btdevs") { Emit(AdaBt.Json()); return; }
+        if (line == "btdevs") { Emit(AdaBt.Json()); Emit(AdaDevBatt.Paired()); return; }
         if (line == "radios") { lastRadios = ""; PollRadios(); return; }
+        if (line == "wifi scan") { Emit(AdaWifi.Scan()); return; }
+        if (line == "wifi disconnect") { AdaWifi.Disconnect(); Thread.Sleep(800); Emit(AdaWifi.Scan()); return; }
+        if (line.StartsWith("wifi connect ")) { // wifi connect <base64 ssid> [base64 şifre]
+            var a = line.Split(' ');
+            Func<string, string> d = x => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(x));
+            Emit(AdaWifi.Connect(d(a[2]), a.Length > 3 ? d(a[3]) : null));
+            Emit(AdaWifi.Scan());
+            return;
+        }
         if (line == "devbatt") { lastDevBatt = ""; PollDevBatt(); return; }
         if (line.StartsWith("bt ")) {
             var a = line.Split(' '); int i;
