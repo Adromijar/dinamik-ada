@@ -1023,8 +1023,7 @@ function renderOutputs() {
 // ---------- Wi-Fi / Bluetooth ----------
 // ---------- Kablosuz cihaz pilleri (fare / kulaklık) ----------
 function onDevBatt(m) {
-  const el = $('s-dev');
-  el.replaceChildren(...(m.list || []).map((d) => {
+  const items = (m.list || []).map((d) => {
     const lvl = Math.max(0, Math.min(100, d.level | 0));
     const s = document.createElement('span');
     s.className = 'dev';
@@ -1033,7 +1032,9 @@ function onDevBatt(m) {
     s.innerHTML = `<span class="ic">${ICON[d.kind] || ICON.bolt}</span>` + (d.charging ? `<span class="ic bolt">${ICON.bolt}</span>` : '');
     s.append('%' + lvl);
     return s;
-  }));
+  });
+  $('s-dev').replaceChildren(...items);
+  $('idle-dev').replaceChildren(...items.map((n) => n.cloneNode(true)));
   render();
 }
 

@@ -113,6 +113,9 @@ body.appear #island { animation: appear .55s var(--spring); }
 .mini-stats { font-size: 11.5px; color: var(--muted); display: inline-flex; gap: 8px; }
 .mini-stats:empty { display: none; }
 .mini-stats b { color: var(--fg); font-weight: 600; }
+#idle-dev .dev { color: var(--fg); font-weight: 600; }
+#idle-dev .ic, #idle-dev .ic svg { width: 12px; height: 12px; }
+#idle-dev .ic.bolt { width: 8px; }
 .batt-mini { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
 .batt-mini:empty { display: none; }
 .batt-mini svg { width: 18px; height: 18px; }
@@ -231,10 +234,10 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 .stat { display: flex; align-items: center; gap: 6px; }
 #s-dev { flex: 1; display: flex; flex-direction: row-reverse; justify-content: center; gap: 12px; } /* ortada; yeni cihazlar sola eklenir */
 #s-dev:empty { display: none; }
-#s-dev .dev { display: inline-flex; align-items: center; gap: 3px; }
-#s-dev .ic { width: 14px; height: 14px; display: inline-flex; }
-#s-dev .ic svg { width: 14px; height: 14px; fill: currentColor; }
-#s-dev .ic.bolt { width: 9px; margin-left: -2px; }
+.devs .dev { display: inline-flex; align-items: center; gap: 3px; }
+.devs .ic { width: 14px; height: 14px; display: inline-flex; }
+.devs .ic svg { width: 14px; height: 14px; fill: currentColor; }
+.devs .ic.bolt { width: 9px; margin-left: -2px; }
 #x-stats .stat:nth-child(2) { cursor: pointer; border-radius: 6px; }
 #x-stats .stat:nth-child(2):hover .stat-k { color: var(--ui-soft); }
 .stat-k { color: var(--muted); font-weight: 600; font-size: 10.5px; letter-spacing: .3px; }
