@@ -37,6 +37,8 @@ const ICON = {
   bt: P('M17.7 7.7 12 2h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3 4.3-4.3zM13 5.8l1.9 1.9L13 9.6V5.8zm1.9 10.5L13 18.2v-3.8l1.9 1.9z'),
   btOff: P('M13 5.8l1.9 1.9-1.6 1.6 1.4 1.4 3-3L12 2h-1v5l2 2V5.8zM5.4 4 4 5.4l6.6 6.6L5 17.6 6.4 19l4.6-4.6V22h1l4.3-4.3 2.3 2.3 1.4-1.4L5.4 4zm7.6 14.2v-3.8l1.9 1.9L13 18.2z'),
   ram: P('M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1v2h-2v-2h-2v2h-2v-2h-2v2H9v-2H7v2H5v-2H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm1 2v6h14V9H5zm2 1h2v4H7zm4 0h2v4h-2zm4 0h2v4h-2z'),
+  mouse: P('M13 1.07V9h7c0-4.08-3.05-7.44-7-7.93zM4 15c0 4.42 3.58 8 8 8s8-3.58 8-8v-4H4v4zm7-13.93C7.05 1.56 4 4.92 4 9h7V1.07z'),
+  headset: P('M12 1a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h3v-8H5v-2a7 7 0 0 1 14 0v2h-4v8h3a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z'),
   check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
@@ -1017,6 +1019,22 @@ function renderOutputs() {
 }
 
 // ---------- Wi-Fi / Bluetooth ----------
+// ---------- Kablosuz cihaz pilleri (fare / kulaklık) ----------
+function onDevBatt(m) {
+  const el = $('s-dev');
+  el.replaceChildren(...(m.list || []).map((d) => {
+    const lvl = Math.max(0, Math.min(100, d.level | 0));
+    const s = document.createElement('span');
+    s.className = 'dev';
+    s.title = `${d.name} · %${lvl}${d.charging ? ' · şarj oluyor' : ''}`;
+    s.style.color = d.charging ? '#30d158' : lvl <= 15 ? '#ff453a' : '';
+    s.innerHTML = `<span class="ic">${ICON[d.kind] || ICON.bolt}</span>`;
+    s.append('%' + lvl);
+    return s;
+  }));
+  render();
+}
+
 function onRadios(r) {
   S.radios = r;
   const bt = $('s-bt');
@@ -1110,9 +1128,11 @@ bridge.onSys((m) => {
   else if (m.type === 'outputs') { S.outputs = m.list || []; renderOutputs(); }
   else if (m.type === 'mic') onMic(m);
   else if (m.type === 'radios') onRadios(m);
+  else if (m.type === 'devbatt') onDevBatt(m);
   else if (m.type === 'btdevs') { S.btdevs = m.list || []; renderBt(); }
 });
 bridge.toolGet('radios').then((r) => { if (r && !S.radios) onRadios(r); });
+bridge.toolGet('devbatt').then((r) => { if (r) onDevBatt(r); });
 bridge.onPower && bridge.onPower((p) => { S.power = p; powerUI(); updateTiles(); });
 bridge.toolGet('power').then((p) => { S.power = p || null; powerUI(); updateTiles(); });
 bridge.toolGet('mic').then((m) => { if (m && !S.mic) onMic(m); });

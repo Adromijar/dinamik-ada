@@ -121,6 +121,99 @@ public static class AdaVolume {
 }
 
 // ---------- Wi-Fi / Bluetooth radyoları (Windows.Devices.Radios) ----------
+public static class AdaDevBatt {
+    [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid g);
+    [DllImport("hid.dll", CharSet = CharSet.Unicode)] static extern bool HidD_GetProductString(Microsoft.Win32.SafeHandles.SafeFileHandle h, System.Text.StringBuilder b, int len);
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr h, int f);
+    [StructLayout(LayoutKind.Sequential)] struct DID { public int cb; public Guid g; public int f; public IntPtr r; }
+    [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref DID did);
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref DID did, IntPtr buf, int sz, out int req, IntPtr dd);
+    [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sa, uint c, uint f, IntPtr t);
+
+    static System.Collections.Generic.List<string> Paths() {
+        var r = new System.Collections.Generic.List<string>(); Guid g; HidD_GetHidGuid(out g);
+        IntPtr s = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12); // PRESENT | DEVICEINTERFACE
+        var did = new DID(); did.cb = Marshal.SizeOf(did);
+        for (int i = 0; SetupDiEnumDeviceInterfaces(s, IntPtr.Zero, ref g, i, ref did); i++) {
+            int req; SetupDiGetDeviceInterfaceDetail(s, ref did, IntPtr.Zero, 0, out req, IntPtr.Zero);
+            IntPtr buf = Marshal.AllocHGlobal(req); Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
+            if (SetupDiGetDeviceInterfaceDetail(s, ref did, buf, req, out req, IntPtr.Zero)) r.Add(Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4)).ToLowerInvariant());
+            Marshal.FreeHGlobal(buf);
+        }
+        SetupDiDestroyDeviceInfoList(s); return r;
+    }
+
+    static string Product(string path) {
+        using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
+            if (h.IsInvalid) return null;
+            var b = new System.Text.StringBuilder(128);
+            return HidD_GetProductString(h, b, 256) ? b.ToString() : null;
+        }
+    }
+
+    // ASUS ROG kablosuz fare: 65 baytlık rapor 00 12 07 -> yanıtta [5]=yüzde, [10]=şarj (G-Helper'daki protokol)
+    static byte[] AsusQuery(string path) {
+        using (var h = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero)) {
+            if (h.IsInvalid) return null;
+            using (var fs = new FileStream(h, FileAccess.ReadWrite, 65, true)) {
+                var o = new byte[65]; o[1] = 0x12; o[2] = 0x07; fs.Write(o, 0, 65);
+                for (int k = 0; k < 5; k++) {
+                    var b = new byte[65]; var ar = fs.BeginRead(b, 0, 65, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(500)) return null; // bekleyen okuma tutamaç kapanınca iptal olur
+                    fs.EndRead(ar);
+                    if (b[1] == 0x12 && b[2] == 0x07) return b;
+                }
+            }
+        }
+        return null;
+    }
+
+    static string Item(string kind, string name, int level, bool charging) {
+        return "{\"kind\":\"" + kind + "\",\"name\":" + Program.J(name) + ",\"level\":" + level + ",\"charging\":" + (charging ? "true" : "false") + "}";
+    }
+
+    public static string Json() {
+        var items = new System.Collections.Generic.List<string>();
+        var paths = Paths();
+        foreach (var p in paths) {
+            if (!p.Contains("vid_0b05&") || !p.Contains("&mi_00")) continue;
+            try {
+                var b = AsusQuery(p);
+                if (b != null && b[5] > 0 && b[5] <= 100) items.Add(Item("mouse", Product(p) ?? "Fare", b[5], b[10] > 0)); // 0 = uykuda / kapalı
+            } catch { }
+        }
+        // Razer kulaklıklar pili kendiliğinden bildirir; Synapse bunu kaydına yazar. Son değeri oradan al.
+        try {
+            string dir = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), @"Razer\RazerAppEngine\User Data\Logs");
+            if (Directory.Exists(dir)) {
+                var newest = new System.Collections.Generic.Dictionary<int, FileInfo>();
+                foreach (var f in new DirectoryInfo(dir).GetFiles("products_*_mw*.log")) {
+                    var m = System.Text.RegularExpressions.Regex.Match(f.Name, @"^products_(\d+)_mw");
+                    int pid; if (!m.Success || !int.TryParse(m.Groups[1].Value, out pid) || f.Length == 0) continue;
+                    FileInfo cur; if (!newest.TryGetValue(pid, out cur) || f.LastWriteTimeUtc > cur.LastWriteTimeUtc) newest[pid] = f;
+                }
+                foreach (var kv in newest) {
+                    string dev = paths.Find(p => p.Contains("vid_1532&pid_" + kv.Key.ToString("x4")));
+                    if (dev == null) continue; // alıcı takılı değil
+                    string tail;
+                    using (var fs = new FileStream(kv.Value.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                        long n = Math.Min(fs.Length, 512 * 1024); fs.Seek(-n, SeekOrigin.End);
+                        var buf = new byte[n]; fs.Read(buf, 0, (int)n); tail = System.Text.Encoding.UTF8.GetString(buf);
+                    }
+                    var lv = System.Text.RegularExpressions.Regex.Matches(tail, "\"BATTERY_STATUS\",\"data\":\\{\"level\":(\\d+)");
+                    if (lv.Count == 0) continue;
+                    var ch = System.Text.RegularExpressions.Regex.Matches(tail, "\"CHARGING_STATUS\",\"data\":\\{\"eventId\":(\\d+)");
+                    string name = Product(dev) ?? "Razer";
+                    string kind = System.Text.RegularExpressions.Regex.IsMatch(name, "shark|kraken|barracuda|nari|hammerhead|headset|opus", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "headset" : "device";
+                    items.Add(Item(kind, name, int.Parse(lv[lv.Count - 1].Groups[1].Value), ch.Count > 0 && ch[ch.Count - 1].Groups[1].Value != "0"));
+                }
+            }
+        } catch { }
+        return "{\"type\":\"devbatt\",\"list\":[" + string.Join(",", items) + "]}";
+    }
+}
+
 public static class AdaRadios {
     static System.Collections.Generic.IReadOnlyList<Windows.Devices.Radios.Radio> radios;
     static DateTime fetched = DateTime.MinValue;
@@ -595,6 +688,11 @@ public static class Program {
         try { string j = AdaRadios.Json(); if (j != lastRadios) { lastRadios = j; Emit(j); } } catch { }
     }
 
+    static string lastDevBatt = "";
+    static void PollDevBatt() {
+        try { string j = AdaDevBatt.Json(); if (j != lastDevBatt) { lastDevBatt = j; Emit(j); } } catch { }
+    }
+
     static string lastMic = "";
     static void PollMic() {
         var m = AdaVolume.MicMuted();
@@ -686,6 +784,7 @@ public static class Program {
         }
         if (line == "btdevs") { Emit(AdaBt.Json()); return; }
         if (line == "radios") { lastRadios = ""; PollRadios(); return; }
+        if (line == "devbatt") { lastDevBatt = ""; PollDevBatt(); return; }
         if (line.StartsWith("bt ")) {
             var a = line.Split(' '); int i;
             if (a.Length == 3 && int.TryParse(a[1], out i)) AdaBt.Connect(i, a[2] == "on");
@@ -722,6 +821,7 @@ public static class Program {
             PollVolume();
             if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
             if (tick % 10 == 0) PollRadios(); // Wi-Fi / Bluetooth başka yerden açılıp kapanırsa
+            if (tick % 300 == 0) PollDevBatt(); // kablosuz fare / kulaklık pili, dakikada bir
             if (forceMedia || tick % 5 == 0) {
                 forceMedia = false;
                 try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }

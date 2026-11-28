@@ -452,7 +452,7 @@ ipcMain.handle('tool:get', (_e, name) => {
   if (name === 'clipboard') return clipHistory;
   if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
   if (name === 'power') return powerState();
-  if (['mic', 'volume', 'radios'].includes(name)) return lastSys[name] || null;
+  if (['mic', 'volume', 'radios', 'devbatt'].includes(name)) return lastSys[name] || null;
   return null;
 });
 
@@ -685,7 +685,7 @@ function startHelper() {
     else if (msg.type === 'trimmed') onTrimmed();
     else {
       if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
-      if (['mic', 'volume', 'radios'].includes(msg.type)) lastSys[msg.type] = msg;
+      if (['mic', 'volume', 'radios', 'devbatt'].includes(msg.type)) lastSys[msg.type] = msg;
       send('sys', msg);
     }
   });
