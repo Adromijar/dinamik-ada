@@ -399,7 +399,7 @@ function updateTiles() {
   const pw = tile('power');
   if (pw) {
     pw.classList.toggle('busy', !!S.power);
-    pw.querySelector('.t-lb').textContent = S.power ? fmtTimer(S.power.at - Date.now()) : 'Kapat';
+    pw.querySelector('.t-lb').textContent = !S.power ? 'Kapat' : S.power.download ? '⬇' : fmtTimer(S.power.at - Date.now());
   }
   const tm = tile('timer');
   if (tm) {
@@ -1207,19 +1207,29 @@ let powerAction = 'shutdown';
 function powerUI() {
   const p = S.power;
   if (p) powerAction = p.action;
-  $('pw-time').textContent = p ? fmtTimer(p.at - Date.now()) : '—';
-  $('pw-sub').textContent = p ? (p.action === 'shutdown' ? 'sonra kapanacak' : 'sonra uyuyacak') : 'Süre seçin';
+  const verb = p && p.action === 'shutdown' ? 'kapanacak' : 'uyuyacak';
+  if (p && p.download) {
+    $('pw-time').textContent = p.download === 'active' ? 'İndiriliyor…' : 'İndirme bekleniyor';
+    $('pw-sub').textContent = `İndirme bitince 10 dk sonra ${verb}`;
+  } else {
+    $('pw-time').textContent = p ? fmtTimer(p.at - Date.now()) : '—';
+    $('pw-sub').textContent = p ? `sonra ${verb}` : 'Süre seçin';
+  }
+  $('pw-dl').classList.toggle('on', !!(p && p.download));
+  $('pw-time').style.fontSize = p && p.download ? '26px' : '';
   document.querySelectorAll('#pw-actions .chip').forEach((c) => c.classList.toggle('on', c.dataset.act === powerAction));
   $('pw-cancel').hidden = !p;
 }
 document.querySelectorAll('#pw-actions .chip').forEach((c) => (c.onclick = () => {
   powerAction = c.dataset.act;
   // Çalışan zamanlayıcının türü değişirse kalan süreyle yeniden kur
-  if (S.power) bridge.tool('power', { action: powerAction, min: Math.max(1 / 60, (S.power.at - Date.now()) / 60000) });
+  if (S.power && S.power.download) bridge.tool('power', { action: powerAction, download: true });
+  else if (S.power) bridge.tool('power', { action: powerAction, min: Math.max(1 / 60, (S.power.at - Date.now()) / 60000) });
   powerUI();
 }));
 document.querySelectorAll('#pw-presets .chip').forEach((c) => (c.onclick = () => bridge.tool('power', { action: powerAction, min: +c.dataset.min })));
 $('pw-cancel').onclick = () => bridge.tool('power', null);
+$('pw-dl').onclick = () => bridge.tool('power', { action: powerAction, download: true });
 
 // ---------- Döngü ----------
 setInterval(() => {
@@ -1231,7 +1241,7 @@ setInterval(() => {
 }, 250);
 (function tickClock() {
   updateClock();
-  if (S.power) { updateTiles(); if (S.page === 'power') powerUI(); }
+  if (S.power && !S.power.download) { updateTiles(); if (S.page === 'power') powerUI(); }
   setTimeout(tickClock, 1000 - (Date.now() % 1000) + 5);
 })();
 

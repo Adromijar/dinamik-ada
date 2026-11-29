@@ -345,6 +345,7 @@ function onNet(m) {
     const rx = Math.max(0, (m.rx - lastNet.rx) / s);
     const tx = Math.max(0, (m.tx - lastNet.tx) / s);
     if (lastStats) { lastStats.rx = rx; lastStats.tx = tx; send('stats', lastStats); }
+    onDownloadRate(rx, t);
   }
   lastNet = { t, rx: m.rx, tx: m.tx };
 }
@@ -438,7 +439,9 @@ ipcMain.on('tool', (_e, name, arg) => {
       }
       break;
     case 'power':
-      setPowerTimer(arg);
+      clearDownloadWatch();
+      if (arg && arg.download) setDownloadWatch(arg.action);
+      else setPowerTimer(arg);
       break;
     case 'clip-copy':
       if (typeof arg === 'string') { lastClip = arg; clipboard.writeText(arg); }
@@ -479,7 +482,7 @@ ipcMain.handle('tool:get', (_e, name) => {
 const lastSys = {}; // mic/volume: yardımcı ada sayfası yüklenmeden göndermiş olabilir
 let power = null; // { action: 'shutdown'|'sleep', at }
 let powerTimers = [];
-const powerState = () => (power ? { action: power.action, at: power.at } : null);
+const powerState = () => (power ? { action: power.action, at: power.at } : dl ? { action: dl.action, download: dl.phase } : null);
 function setPowerTimer(arg) {
   powerTimers.forEach(clearTimeout);
   powerTimers = [];
@@ -501,6 +504,39 @@ function setPowerTimer(arg) {
     }, ms));
   }
   send('power', powerState());
+}
+
+// ---------- İndirme bitince kapat / uyut ----------
+// Ağ indirme hızına bakar: Steam, Epic, tarayıcı... hangisi olursa. Önce indirmenin başladığını (>= 1 MB/s),
+// sonra 2 dk boyunca durduğunu (< 150 KB/s) görünce 10 dk'lık normal zamanlayıcıyı kurar (iptal edilebilir).
+// shortcut: indirme dışı yoğun trafik (yayın izleme vb.) bitişi geciktirir; gerekirse süreç bazlı ölçüme geçilir
+const DL_ACTIVE = 1024 * 1024, DL_IDLE = 150 * 1024, DL_QUIET_MS = 2 * 60000, DL_AFTER_MIN = 10;
+let dl = null; // { action, phase: 'wait'|'active', quietSince, timer }
+function clearDownloadWatch() {
+  if (dl) clearInterval(dl.timer);
+  dl = null;
+}
+function setDownloadWatch(action) {
+  if (!['shutdown', 'sleep'].includes(action)) return;
+  setPowerTimer(null); // varsa süreli zamanlayıcıyı kaldır
+  dl = { action, phase: 'wait', quietSince: 0, timer: setInterval(() => helperCommand('net'), 5000) }; // ada gizliyken de ölç
+  send('power', powerState());
+}
+function onDownloadRate(rx, now) {
+  if (!dl) return;
+  if (rx >= DL_ACTIVE) {
+    dl.quietSince = 0;
+    if (dl.phase !== 'active') { dl.phase = 'active'; send('power', powerState()); }
+    return;
+  }
+  if (dl.phase !== 'active') return;
+  if (rx >= DL_IDLE) { dl.quietSince = 0; return; }
+  if (!dl.quietSince) { dl.quietSince = now; return; }
+  if (now - dl.quietSince < DL_QUIET_MS) return;
+  const action = dl.action;
+  clearDownloadWatch();
+  setPowerTimer({ action, min: DL_AFTER_MIN });
+  send('notify', { title: 'İndirme bitti', body: `Bilgisayar ${DL_AFTER_MIN} dakika sonra ${action === 'shutdown' ? 'kapanacak' : 'uyuyacak'} — iptal için Kapat aracı`, icon: 'power', color: '#ff9f0a', duration: 8000 });
 }
 
 // ---------- Renk seçici ----------
