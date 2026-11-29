@@ -280,6 +280,26 @@ public static class AdaDevBatt {
         return "{\"type\":\"btpaired\",\"list\":[" + string.Join(",", items) + "]}";
     }
 
+    // Synapse kaydında yalnızca saat damgalı pil olayları gerçek; arada yazılan durum dökümleri eski değer taşıyabilir.
+    //   [..] warn: [!] registeredEvent {"dataList":[{..."BATTERY_STATUS","data":{"level":74}},{..."CHARGING_STATUS","data":{"eventId":0...
+    //   [..] warn: [!] BATTERY STATUS {"chargingStatus":"Charging","level":100}   (kulaklık bağlanınca)
+    internal static bool RazerBattery(string tail, out int level, out bool charging) {
+        level = -1; charging = false;
+        var rx = new System.Text.RegularExpressions.Regex(
+            @"^\[[^\]\r\n]+\] \w+: \[!\] (?:registeredEvent \{""dataList"":\[(?<ev>[^\r\n]*)|BATTERY STATUS \{""chargingStatus"":""(?<cs>\w+)"",""level"":(?<lv>\d+))",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        foreach (System.Text.RegularExpressions.Match m in rx.Matches(tail)) {
+            if (m.Groups["lv"].Success) { level = int.Parse(m.Groups["lv"].Value); charging = m.Groups["cs"].Value == "Charging"; continue; }
+            string ev = m.Groups["ev"].Value;
+            int cut = ev.IndexOf("\"rawBuffer\""); if (cut > 0) ev = ev.Substring(0, cut);
+            var b = System.Text.RegularExpressions.Regex.Match(ev, "\"BATTERY_STATUS\",\"data\":\\{\"level\":(\\d+)");
+            if (b.Success) level = int.Parse(b.Groups[1].Value);
+            var c = System.Text.RegularExpressions.Regex.Match(ev, "\"CHARGING_STATUS\",\"data\":\\{\"eventId\":(\\d+)");
+            if (c.Success) charging = c.Groups[1].Value != "0";
+        }
+        return level >= 0 && level <= 100;
+    }
+
     public static string Json() {
         var items = new System.Collections.Generic.List<string>();
         var paths = Paths();
@@ -294,26 +314,29 @@ public static class AdaDevBatt {
         try {
             string dir = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), @"Razer\RazerAppEngine\User Data\Logs");
             if (Directory.Exists(dir)) {
-                var newest = new System.Collections.Generic.Dictionary<int, FileInfo>();
+                // Synapse kaydı ~5 MB'ta yeni dosyaya geçer: ürün başına en yeniden eskiye
+                var files = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<FileInfo>>();
                 foreach (var f in new DirectoryInfo(dir).GetFiles("products_*_mw*.log")) {
                     var m = System.Text.RegularExpressions.Regex.Match(f.Name, @"^products_(\d+)_mw");
                     int pid; if (!m.Success || !int.TryParse(m.Groups[1].Value, out pid) || f.Length == 0) continue;
-                    FileInfo cur; if (!newest.TryGetValue(pid, out cur) || f.LastWriteTimeUtc > cur.LastWriteTimeUtc) newest[pid] = f;
+                    if (!files.ContainsKey(pid)) files[pid] = new System.Collections.Generic.List<FileInfo>();
+                    files[pid].Add(f);
                 }
-                foreach (var kv in newest) {
+                foreach (var kv in files) {
                     string dev = paths.Find(p => p.Contains("vid_1532&pid_" + kv.Key.ToString("x4")));
                     if (dev == null) continue; // alıcı takılı değil
-                    string tail;
-                    using (var fs = new FileStream(kv.Value.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-                        long n = Math.Min(fs.Length, 512 * 1024); fs.Seek(-n, SeekOrigin.End);
-                        var buf = new byte[n]; fs.Read(buf, 0, (int)n); tail = System.Text.Encoding.UTF8.GetString(buf);
+                    kv.Value.Sort((x, y) => y.LastWriteTimeUtc.CompareTo(x.LastWriteTimeUtc));
+                    int level = -1; bool charging = false;
+                    for (int k = 0; k < Math.Min(2, kv.Value.Count) && level < 0; k++) {
+                        string text;
+                        using (var fs = new FileStream(kv.Value[k].FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8)) text = sr.ReadToEnd();
+                        if (!RazerBattery(text, out level, out charging)) level = -1;
                     }
-                    var lv = System.Text.RegularExpressions.Regex.Matches(tail, "\"BATTERY_STATUS\",\"data\":\\{\"level\":(\\d+)");
-                    if (lv.Count == 0) continue;
-                    var ch = System.Text.RegularExpressions.Regex.Matches(tail, "\"CHARGING_STATUS\",\"data\":\\{\"eventId\":(\\d+)");
+                    if (level < 0) continue;
                     string name = Product(dev) ?? "Razer";
                     string kind = System.Text.RegularExpressions.Regex.IsMatch(name, "shark|kraken|barracuda|nari|hammerhead|headset|opus", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "headset" : "device";
-                    items.Add(Item(kind, name, int.Parse(lv[lv.Count - 1].Groups[1].Value), ch.Count > 0 && ch[ch.Count - 1].Groups[1].Value != "0"));
+                    items.Add(Item(kind, name, level, charging));
                 }
             }
         } catch { }
