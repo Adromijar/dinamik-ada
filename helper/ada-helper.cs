@@ -354,6 +354,38 @@ public static class AdaRadios {
     }
 }
 
+// ---------- Monitör başına duvar kâğıdı (IDesktopWallpaper) ----------
+[ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IDesktopWallpaper {
+    void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID, [MarshalAs(UnmanagedType.LPWStr)] string wallpaper);
+    [return: MarshalAs(UnmanagedType.LPWStr)] string GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID);
+    [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint monitorIndex);
+    uint GetMonitorDevicePathCount();
+}
+[ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")] class DesktopWallpaperCom { }
+
+public static class AdaWallpaper {
+    // {"type":"wallpapers","list":[{"id":"\\?\DISPLAY#AOCB403#...","model":"AOCB403","file":"C:\...jpg"}]}
+    public static string Json() {
+        var items = new System.Collections.Generic.List<string>();
+        var dw = (IDesktopWallpaper)new DesktopWallpaperCom();
+        try {
+            uint n = dw.GetMonitorDevicePathCount();
+            for (uint i = 0; i < n; i++) {
+                string id = dw.GetMonitorDevicePathAt(i), file = null;
+                try { file = dw.GetWallpaper(id); } catch { } // bağlı olmayan monitörde hata verir
+                var m = System.Text.RegularExpressions.Regex.Match(id ?? "", @"DISPLAY#([^#]+)#", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                items.Add("{\"id\":" + Program.J(id) + ",\"model\":" + Program.J(m.Success ? m.Groups[1].Value.ToUpperInvariant() : null) + ",\"file\":" + Program.J(file) + "}");
+            }
+        } finally { Marshal.ReleaseComObject(dw); }
+        return "{\"type\":\"wallpapers\",\"list\":[" + string.Join(",", items) + "]}";
+    }
+    public static void Set(string id, string file) {
+        var dw = (IDesktopWallpaper)new DesktopWallpaperCom();
+        try { dw.SetWallpaper(id, file); } finally { Marshal.ReleaseComObject(dw); }
+    }
+}
+
 // ---------- Wi-Fi ağları: tara, bağlan, bağlantıyı kes ----------
 public static class AdaWifi {
     static Windows.Devices.WiFi.WiFiAdapter ad;
@@ -970,6 +1002,12 @@ public static class Program {
         if (line == "btdevs") { Emit(AdaBt.Json()); Emit(AdaDevBatt.Paired()); return; }
         if (line == "radios") { lastRadios = ""; PollRadios(); return; }
         if (line == "wifi scan") { Emit(AdaWifi.Scan()); return; }
+        if (line == "wpget") { Emit(AdaWallpaper.Json()); return; }
+        if (line.StartsWith("wpset ")) { // wpset <base64 monitör kimliği> <base64 dosya>
+            var a = line.Split(' ');
+            if (a.Length == 3) AdaWallpaper.Set(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(a[1])), System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(a[2])));
+            return;
+        }
         if (line == "wifi disconnect") { AdaWifi.Disconnect(); Thread.Sleep(800); Emit(AdaWifi.Scan()); return; }
         if (line.StartsWith("wifi connect ")) { // wifi connect <base64 ssid> [base64 şifre]
             var a = line.Split(' ');

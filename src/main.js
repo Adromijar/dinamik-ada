@@ -539,6 +539,41 @@ function onDownloadRate(rx, now) {
   send('notify', { title: 'İndirme bitti', body: `Bilgisayar ${DL_AFTER_MIN} dakika sonra ${action === 'shutdown' ? 'kapanacak' : 'uyuyacak'} — iptal için Kapat aracı`, icon: 'power', color: '#ff9f0a', duration: 8000 });
 }
 
+// ---------- Duvar kâğıdı koruma ----------
+// Windows ekranlar uyanınca / sürücü güncellenince monitörleri ters sırayla tanıyıp duvar kâğıtlarını
+// yer değiştirebiliyor. Her monitörün kâğıdını modeline (EDID: AOCB403, PHLC30C...) göre hatırlar;
+// mevcut kâğıtlar kayıtlıların yer değiştirmiş hâliyse geri koyar, değilse (kullanıcı değiştirdi) yeni durumu kaydeder.
+// shortcut: aynı modelden iki monitör varsa ayırt edemez, o durumda hiçbir şey yapmaz
+let wpTimer = null;
+function checkWallpapers() { clearTimeout(wpTimer); wpTimer = null; helperCommand('wpget'); }
+function checkWallpapersSoon() { clearTimeout(wpTimer); wpTimer = setTimeout(checkWallpapers, 5000); } // monitörler otursun
+function wallpaperPlan(list, saved) {
+  const cur = {};
+  for (const w of list) if (w.id && w.model && w.file) { if (cur[w.model]) return { dup: true }; cur[w.model] = w; }
+  const key = (f) => f.toLowerCase();
+  const common = Object.keys(cur).filter((m) => saved[m]);
+  if (common.length >= 2) {
+    const wrong = common.filter((m) => key(cur[m].file) !== key(saved[m]));
+    const sameSet = common.map((m) => key(cur[m].file)).sort().join('|') === common.map((m) => key(saved[m])).sort().join('|');
+    if (wrong.length && sameSet) return { restore: wrong.map((m) => ({ id: cur[m].id, file: saved[m] })) };
+  }
+  const next = { ...saved };
+  for (const m in cur) next[m] = cur[m].file;
+  return { save: next };
+}
+function onWallpapers(list) {
+  const plan = wallpaperPlan(list, settings.wallpapers || {});
+  if (plan.restore) {
+    const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+    for (const r of plan.restore) if (fs.existsSync(r.file)) helperCommand(`wpset ${b64(r.id)} ${b64(r.file)}`);
+    log('duvar kâğıtları geri konuldu', plan.restore.length);
+  } else if (plan.save && JSON.stringify(plan.save) !== JSON.stringify(settings.wallpapers || {})) {
+    settings.wallpapers = plan.save;
+    try { saveSettings(); } catch {}
+  }
+}
+setInterval(checkWallpapers, 5 * 60000); // olayı kaçırırsak (uygulama kapalıyken sürücü güncellendi vb.)
+
 // ---------- Renk seçici ----------
 let pickerWins = [];
 let pickerTimeout = null;
@@ -730,7 +765,7 @@ function startHelper() {
       return;
     }
     if (process.env.ADA_DEBUG) console.log('[sys]', JSON.stringify(msg).slice(0, 220));
-    if (msg.type === 'ready') helperRestarts = 0;
+    if (msg.type === 'ready') { helperRestarts = 0; setTimeout(checkWallpapers, 3000); }
     else if (msg.type === 'error') console.warn('[helper]', msg.where, msg.message);
     else if (msg.type === 'monitors') {
       lastMonitors = msg.list || [];
@@ -738,6 +773,7 @@ function startHelper() {
     } else if (msg.type === 'net') onNet(msg);
     else if (msg.type === 'ocr') onOcr(msg);
     else if (msg.type === 'trimmed') onTrimmed();
+    else if (msg.type === 'wallpapers') onWallpapers(msg.list || []);
     else {
       if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
       if (['mic', 'volume', 'radios', 'devbatt'].includes(msg.type)) lastSys[msg.type] = msg;
@@ -1225,6 +1261,7 @@ app.whenReady().then(() => {
   const onDisplays = (e) => {
     log('ekran ayarı değişti', typeof e === 'string' ? e : '');
     currentDisplayId = null; // konumu yeniden hesapla
+    checkWallpapersSoon();
     updatePresence(true);
     resyncWindow('ekran ayarı');
   };
