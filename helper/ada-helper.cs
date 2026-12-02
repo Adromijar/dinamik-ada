@@ -283,32 +283,52 @@ public static class AdaDevBatt {
     // Synapse kaydında yalnızca saat damgalı pil olayları gerçek; arada yazılan durum dökümleri eski değer taşıyabilir.
     //   [..] warn: [!] registeredEvent {"dataList":[{..."BATTERY_STATUS","data":{"level":74}},{..."CHARGING_STATUS","data":{"eventId":0...
     //   [..] warn: [!] BATTERY STATUS {"chargingStatus":"Charging","level":100}   (kulaklık bağlanınca)
-    internal static bool RazerBattery(string tail, out int level, out bool charging) {
-        level = -1; charging = false;
+    //   [..] warn: [!] registeredEvent {..."WIRELESS_CONNECTION_STATUS","data":{"eventId":0|1...   (kulaklık kapandı / açıldı)
+    // connected: son durum; last: son olayın zamanı (bilgisayar açılışından önceyse durum bilinmiyor sayılır)
+    internal static bool RazerBattery(string text, out int level, out bool charging, out bool connected, out DateTime last) {
+        level = -1; charging = false; connected = false; last = DateTime.MinValue;
         var rx = new System.Text.RegularExpressions.Regex(
-            @"^\[[^\]\r\n]+\] \w+: \[!\] (?:registeredEvent \{""dataList"":\[(?<ev>[^\r\n]*)|BATTERY STATUS \{""chargingStatus"":""(?<cs>\w+)"",""level"":(?<lv>\d+))",
+            @"^\[(?<ts>\d{4}/\d\d/\d\d \d\d:\d\d:\d\d)[^\]\r\n]*\] \w+: \[!\] (?:registeredEvent \{""dataList"":\[(?<ev>[^\r\n]*)|BATTERY STATUS \{""chargingStatus"":""(?<cs>\w+)"",""level"":(?<lv>\d+))",
             System.Text.RegularExpressions.RegexOptions.Multiline);
-        foreach (System.Text.RegularExpressions.Match m in rx.Matches(tail)) {
-            if (m.Groups["lv"].Success) { level = int.Parse(m.Groups["lv"].Value); charging = m.Groups["cs"].Value == "Charging"; continue; }
+        foreach (System.Text.RegularExpressions.Match m in rx.Matches(text)) {
+            DateTime ts;
+            if (DateTime.TryParseExact(m.Groups["ts"].Value, "yyyy/MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out ts)) last = ts;
+            if (m.Groups["lv"].Success) { level = int.Parse(m.Groups["lv"].Value); charging = m.Groups["cs"].Value == "Charging"; connected = true; continue; }
             string ev = m.Groups["ev"].Value;
             int cut = ev.IndexOf("\"rawBuffer\""); if (cut > 0) ev = ev.Substring(0, cut);
+            var w = System.Text.RegularExpressions.Regex.Match(ev, "\"WIRELESS_CONNECTION_STATUS\",\"data\":\\{\"eventId\":(\\d+)");
+            if (w.Success) connected = w.Groups[1].Value != "0";
             var b = System.Text.RegularExpressions.Regex.Match(ev, "\"BATTERY_STATUS\",\"data\":\\{\"level\":(\\d+)");
-            if (b.Success) level = int.Parse(b.Groups[1].Value);
+            if (b.Success) { level = int.Parse(b.Groups[1].Value); connected = true; }
             var c = System.Text.RegularExpressions.Regex.Match(ev, "\"CHARGING_STATUS\",\"data\":\\{\"eventId\":(\\d+)");
             if (c.Success) charging = c.Groups[1].Value != "0";
         }
         return level >= 0 && level <= 100;
     }
 
+    [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+    static DateTime BootTime() { return DateTime.Now - TimeSpan.FromMilliseconds(GetTickCount64()); }
+
+    // Fare uykuya geçince yanıt vermez ya da %0 der: son iyi değeri bir süre göster
+    static readonly System.Collections.Generic.Dictionary<string, KeyValuePairStr> mouseCache = new System.Collections.Generic.Dictionary<string, KeyValuePairStr>();
+    class KeyValuePairStr { public string item; public DateTime at; }
+
     public static string Json() {
         var items = new System.Collections.Generic.List<string>();
         var paths = Paths();
         foreach (var p in paths) {
             if (!p.Contains("vid_0b05&") || !p.Contains("&mi_00")) continue;
-            try {
-                var b = AsusQuery(p);
-                if (b != null && b[5] > 0 && b[5] <= 100) items.Add(Item("mouse", Product(p) ?? "Fare", b[5], b[10] > 0)); // 0 = uykuda / kapalı
-            } catch { }
+            string got = null;
+            for (int t = 0; t < 2 && got == null; t++) {
+                try {
+                    var b = AsusQuery(p);
+                    if (b != null && b[5] > 0 && b[5] <= 100) got = Item("mouse", Product(p) ?? "Fare", b[5], b[10] > 0); // 0 = uykuda / kapalı
+                } catch { }
+            }
+            KeyValuePairStr c;
+            if (got != null) mouseCache[p] = new KeyValuePairStr { item = got, at = DateTime.Now };
+            else if (mouseCache.TryGetValue(p, out c) && (DateTime.Now - c.at).TotalMinutes < 15) got = c.item;
+            if (got != null) items.Add(got);
         }
         // Razer kulaklıklar pili kendiliğinden bildirir; Synapse bunu kaydına yazar. Son değeri oradan al.
         try {
@@ -326,14 +346,15 @@ public static class AdaDevBatt {
                     string dev = paths.Find(p => p.Contains("vid_1532&pid_" + kv.Key.ToString("x4")));
                     if (dev == null) continue; // alıcı takılı değil
                     kv.Value.Sort((x, y) => y.LastWriteTimeUtc.CompareTo(x.LastWriteTimeUtc));
-                    int level = -1; bool charging = false;
+                    int level = -1; bool charging = false, connected = false; DateTime last = DateTime.MinValue;
                     for (int k = 0; k < Math.Min(2, kv.Value.Count) && level < 0; k++) {
+                        if (kv.Value[k].LastWriteTime < BootTime()) break; // açılıştan beri yazılmamış: Synapse kulaklığı görmedi
                         string text;
                         using (var fs = new FileStream(kv.Value[k].FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                         using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8)) text = sr.ReadToEnd();
-                        if (!RazerBattery(text, out level, out charging)) level = -1;
+                        if (!RazerBattery(text, out level, out charging, out connected, out last)) level = -1;
                     }
-                    if (level < 0) continue;
+                    if (level < 0 || !connected || last < BootTime()) continue; // kulaklık kapalı / bu oturumda hiç bağlanmadı
                     string name = Product(dev) ?? "Razer";
                     string kind = System.Text.RegularExpressions.Regex.IsMatch(name, "shark|kraken|barracuda|nari|hammerhead|headset|opus", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "headset" : "device";
                     items.Add(Item(kind, name, level, charging));
@@ -1082,7 +1103,7 @@ public static class Program {
             PollVolume();
             if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
             if (tick % 10 == 0) PollRadios(); // Wi-Fi / Bluetooth başka yerden açılıp kapanırsa
-            if (tick % 300 == 0) PollDevBatt(); // kablosuz fare / kulaklık pili, dakikada bir
+            if (tick % 150 == 0) PollDevBatt(); // kablosuz fare / kulaklık pili, 30 sn'de bir
             if (forceMedia || tick % 5 == 0) {
                 forceMedia = false;
                 try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }
