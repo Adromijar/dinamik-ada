@@ -8,10 +8,10 @@ const http = require('http');
 const readline = require('readline');
 const ical = require('node-ical');
 
-const WIN_W = 760; // araç kutucukları tek satırda yana genişleyebilsin (14 kutucuğa kadar)
+const WIN_W = 860; // araç kutucukları tek satırda yana genişleyebilsin (16 kutucuğa kadar)
 const WIN_H = 540;
 const ANIMS = ['none', 'flow', 'shimmer', 'pulse'];
-const ALL_TOOLS = ['timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
+const ALL_TOOLS = ['apps', 'notifs', 'timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
 const API_PORT = 47800;
 
 let win = null;
@@ -72,6 +72,8 @@ const DEFAULTS = {
   iconColor: 'auto',   // simge rengi: 'auto' = vurgu rengi, ya da '#rrggbb'
   tileAlpha: 0,        // kutucuk ve yazıların arkasındaki koyu zemin (%): panel saydamken okunsun
   anim: 'none',        // panel animasyonu: none | flow | shimmer | pulse
+  userName: '',        // karşılama ve uygulama menüsündeki ad; boşsa bilgisayar adı
+  pinnedApps: [],      // [{id, name, icon, exe}] uygulama menüsünde / mini görev çubuğunda sabitlenenler
 };
 function configPayload() {
   return {
@@ -91,9 +93,12 @@ function configPayload() {
     anim: settings.anim,
     tools: settings.tools,
     awake: !!awakeId,
+    userName: displayName(),
+    pinnedApps: settings.pinnedApps,
   };
 }
 let settings = { ...DEFAULTS };
+const displayName = () => settings.userName || os.hostname();
 function loadSettings() {
   try {
     settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')) };
@@ -104,7 +109,7 @@ function loadSettings() {
   const known = Array.isArray(settings.knownTools) ? settings.knownTools : ALL_TOOLS.slice(0, 8);
   const added = ALL_TOOLS.filter((t) => !known.includes(t) && !settings.tools.includes(t));
   if (added.length || known.length !== ALL_TOOLS.length) {
-    settings.tools = [...settings.tools, ...added].filter((t) => ALL_TOOLS.includes(t));
+    settings.tools = [...added.filter((t) => t === 'apps'), ...settings.tools, ...added.filter((t) => t !== 'apps')].filter((t) => ALL_TOOLS.includes(t));
     settings.knownTools = ALL_TOOLS.slice();
     try { saveSettings(); } catch {}
   }
@@ -463,6 +468,37 @@ ipcMain.on('tool', (_e, name, arg) => {
       if (t) openTarget(t.target);
       break;
     }
+    case 'apps':
+      // Liste ~5 sn sürer: önbellekten hemen gönder, 10 dk'dan eskiyse arkada yenile
+      if (appsCache) send('sys', appsCache);
+      if (!appsCache || Date.now() - appsCache.at > 10 * 60e3) helperCommand('apps');
+      break;
+    case 'launch':
+      if (typeof arg === 'string' && arg.length < 600 && !/["\r\n]/.test(arg)) helperCommand('launch ' + Buffer.from(arg, 'utf8').toString('base64'));
+      break;
+    case 'activate':
+    case 'minimize':
+      if (typeof arg === 'string' && /^\d{1,20}$/.test(arg)) helperCommand(`${name} ${arg}`);
+      break;
+    case 'pin': {
+      // arg: {id, name, icon, exe} — yoksa ekle, varsa çıkar
+      if (!arg || typeof arg.id !== 'string' || arg.id.length > 600) break;
+      const list = settings.pinnedApps || [];
+      const i = list.findIndex((p) => p.id === arg.id);
+      if (i >= 0) list.splice(i, 1);
+      else if (list.length < 16) {
+        list.push({
+          id: arg.id,
+          name: String(arg.name || '').slice(0, 100),
+          icon: typeof arg.icon === 'string' && arg.icon.startsWith('data:image/') && arg.icon.length < 40000 ? arg.icon : null,
+          exe: typeof arg.exe === 'string' ? arg.exe.slice(0, 600) : null,
+        });
+      }
+      settings.pinnedApps = list;
+      saveSettings();
+      send('config', configPayload());
+      break;
+    }
     case 'focus':
       // Metin girişi için pencereye geçici olarak odak ver
       if (arg) { win.setFocusable(true); win.focus(); }
@@ -474,6 +510,7 @@ ipcMain.handle('tool:get', (_e, name) => {
   if (name === 'clipboard') return clipHistory;
   if (name === 'notes') { try { return fs.readFileSync(NOTES_FILE(), 'utf8'); } catch { return ''; } }
   if (name === 'power') return powerState();
+  if (name === 'tasks') return lastTasks;
   if (['mic', 'volume', 'radios', 'devbatt'].includes(name)) return lastSys[name] || null;
   return null;
 });
@@ -774,6 +811,8 @@ function startHelper() {
     else if (msg.type === 'ocr') onOcr(msg);
     else if (msg.type === 'trimmed') onTrimmed();
     else if (msg.type === 'wallpapers') onWallpapers(msg.list || []);
+    else if (msg.type === 'apps') onApps(msg);
+    else if (msg.type === 'tasks') onTasks(msg);
     else {
       if (msg.type === 'radios' && msg.bt === 'on' && (!lastSys.radios || lastSys.radios.bt !== 'on')) setTimeout(() => helperCommand('btdevs'), 1500);
       if (['mic', 'volume', 'radios', 'devbatt'].includes(msg.type)) lastSys[msg.type] = msg;
@@ -789,6 +828,38 @@ function startHelper() {
     console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);
     setTimeout(startHelper, delay);
   });
+}
+
+// ---------- Uygulama menüsü ve mini görev çubuğu ----------
+let appsCache = null;
+function onApps(msg) {
+  const pic = typeof msg.pic === 'string' && msg.pic.startsWith('data:image/png;base64,') ? msg.pic : null;
+  appsCache = { type: 'apps', at: Date.now(), pic, list: (msg.list || []).sort((a, b) => a.name.localeCompare(b.name, 'tr')) };
+  send('sys', appsCache);
+}
+// Açık pencerelerin simgesi: exe'den (Electron'un kabuk simgesi), exe başına bir kez
+let lastTasks = null;
+const exeIcons = new Map();
+async function onTasks(msg) {
+  for (const t of msg.list || []) {
+    if (!t.exe) continue;
+    if (!exeIcons.has(t.exe)) {
+      exeIcons.set(t.exe, null);
+      try { exeIcons.set(t.exe, (await app.getFileIcon(t.exe, { size: 'large' })).toDataURL()); } catch {}
+    }
+    t.icon = exeIcons.get(t.exe);
+  }
+  lastTasks = msg;
+  send('sys', msg);
+}
+
+// ---------- Açılış karşılaması ----------
+// Bilgisayar yeni açıldıysa (uygulama oturumla başladı): hoş geldin → hava → bugünün etkinlikleri
+// shortcut: "yeni açıldı" = Windows 10 dk'dan kısa süredir açık; uygulama elle yeniden başlatılırsa selamlamaz
+async function welcome(weatherReady, calendarReady) {
+  await Promise.race([Promise.allSettled([weatherReady, calendarReady]), new Promise((r) => setTimeout(r, 12000))]);
+  if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once('did-finish-load', r));
+  setTimeout(() => send('welcome', { name: displayName() }), 1200);
 }
 
 // ---------- RAM boşaltma ----------
@@ -1030,7 +1101,7 @@ ipcMain.on('settings:preview', (_e, p) => {
 });
 // Kaydetmeden kapatılırsa kayıtlı görünüme dön
 ipcMain.on('settings:revert', () => { previewAppearance = null; previewClear = null; send('config', configPayload()); updateGlass(); });
-ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion() }));
+ipcMain.handle('settings:get', () => ({ ...settings, autoStart: isAutoStart(), allTools: ALL_TOOLS, version: app.getVersion(), hostname: os.hostname() }));
 ipcMain.handle('settings:save', async (_e, s) => {
   const result = { ok: true };
   // Görünüm ve genel ayarlar (anında uygulanır)
@@ -1066,6 +1137,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.icsUrls = (Array.isArray(s.icsUrls) ? s.icsUrls : []).map((u) => String(u).trim()).filter((u) => /^(https?|webcal):\/\//i.test(u));
   settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
   settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
+  settings.userName = String(s.userName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   saveSettings();
   previewAppearance = null; previewClear = null;
   send('config', configPayload());
@@ -1222,6 +1294,7 @@ function buildTray() {
           click: () => send('notify', { title: 'Merhaba 👋', body: 'Dinamik Ada çalışıyor.', icon: 'bell', duration: 4000 }),
         },
         { label: '5 dk zamanlayıcı', click: () => send('timer', 5) },
+        { label: 'Karşılamayı göster', click: () => send('welcome', { name: displayName() }) },
         { type: 'separator' },
         { label: 'Çıkış', click: () => app.quit() },
       ])
@@ -1242,8 +1315,9 @@ app.whenReady().then(() => {
   startHelper();
   startApi();
   buildTray();
-  refreshWeather();
-  refreshCalendar();
+  const weatherReady = refreshWeather();
+  const calendarReady = refreshCalendar();
+  if (os.uptime() < 600) welcome(weatherReady, calendarReady);
   setInterval(refreshWeather, 15 * 60e3);
   setInterval(refreshCalendar, 10 * 60e3);
   setInterval(sampleStats, 2000);

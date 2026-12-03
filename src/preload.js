@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('ada', {
   onBlur: (cb) => ipcRenderer.on('blur', () => cb()),
   onCollapse: (cb) => ipcRenderer.on('collapse', () => cb()),
   onPower: (cb) => ipcRenderer.on('power', (_e, p) => cb(p)),
+  onWelcome: (cb) => ipcRenderer.on('welcome', (_e, w) => cb(w)),
   onPointer: (cb) => ipcRenderer.on('pointer', (_e, inside) => cb(inside)),
   setHitRects: (rects) => ipcRenderer.send('hit', rects),
   onResync: (cb) => ipcRenderer.on('resync', () => cb()),

@@ -614,12 +614,12 @@ public static class AdaWin {
 
     static void ScanAndEmit() {
         lock (scanLock) {
+            AdaApps.EmitTasks(); // aynı pencere olayları mini görev çubuğunu da günceller
             string s;
             try { s = Scan(); } catch { return; }
             if (s == last) return;
             last = s;
-            Console.Out.WriteLine("{\"type\":\"monitors\",\"list\":" + s + "}");
-            Console.Out.Flush();
+            Program.Emit("{\"type\":\"monitors\",\"list\":" + s + "}");
         }
     }
 
@@ -723,6 +723,192 @@ public static class AdaWin {
         }
         return sb.Append(']').ToString();
     }
+}
+
+// ---------- Uygulamalar (Başlat'taki tüm uygulamalar) ve açık pencereler (mini görev çubuğu) ----------
+[ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellItemImageFactory { [PreserveSig] int GetImage(AdaApps.SIZE size, int flags, out IntPtr hbm); }
+
+public static class AdaApps {
+    [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int bmType, bmWidth, bmHeight, bmWidthBytes; public ushort bmPlanes, bmBitsPixel; public IntPtr bmBits; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object item);
+    [DllImport("shell32.dll", EntryPoint = "#261", CharSet = CharSet.Unicode)] static extern int SHGetUserPicturePath(string user, uint flags, System.Text.StringBuilder path, int len);
+    [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int n, ref BITMAP b);
+    [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr hbm, uint start, uint lines, byte[] bits, ref BITMAPINFOHEADER bmi, uint usage);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+
+    delegate bool EnumWinProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWinProc cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWinProc cb, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool altTab);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, System.Text.StringBuilder s, ref int size);
+
+    // Kabuk simgesi (paketli uygulamalar dahil) → saydam PNG data URL
+    static string IconUrl(string parsing, int px) {
+        object o = null; IntPtr hbm = IntPtr.Zero;
+        Guid iid = typeof(IShellItemImageFactory).GUID;
+        try {
+            if (SHCreateItemFromParsingName(parsing, IntPtr.Zero, ref iid, out o) != 0 || o == null) return null;
+            if (((IShellItemImageFactory)o).GetImage(new SIZE { cx = px, cy = px }, 0x4 /* yalnızca simge */, out hbm) != 0) return null;
+            var bm = new BITMAP(); GetObject(hbm, Marshal.SizeOf(typeof(BITMAP)), ref bm);
+            int w = bm.bmWidth, h = bm.bmHeight;
+            var bmi = new BITMAPINFOHEADER { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
+            var bits = new byte[w * h * 4];
+            IntPtr dc = GetDC(IntPtr.Zero); GetDIBits(dc, hbm, 0, (uint)h, bits, ref bmi, 0); ReleaseDC(IntPtr.Zero, dc);
+            bool anyAlpha = false; for (int i = 3; i < bits.Length; i += 4) if (bits[i] != 0) { anyAlpha = true; break; }
+            if (!anyAlpha) for (int i = 3; i < bits.Length; i += 4) bits[i] = 255; // alfa kanalı olmayan eski simgeler
+            using (var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) {
+                var d = bmp.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                Marshal.Copy(bits, 0, d.Scan0, bits.Length); bmp.UnlockBits(d);
+                using (var ms = new MemoryStream()) { bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png); return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray()); }
+            }
+        } catch { return null; }
+        finally { if (hbm != IntPtr.Zero) DeleteObject(hbm); if (o != null) Marshal.ReleaseComObject(o); }
+    }
+
+    static object Call(object o, string name, System.Reflection.BindingFlags kind, params object[] args) {
+        return o.GetType().InvokeMember(name, kind, null, o, args);
+    }
+
+    // {"type":"apps","pic":"C:\..\user.bmp","list":[{"id":"<AppsFolder kimliği>","name":"..","exe":"C:\..\x.exe"|null,"icon":"data:.."}]}
+    // Kabuk nesneleri STA ister ve ~1-3 sn sürer: ayrı iş parçacığında, bittiğinde yayınlar
+    static int busy = 0;
+    public static void ListAsync() {
+        if (Interlocked.Exchange(ref busy, 1) == 1) return;
+        var t = new Thread(() => {
+            try { Program.Emit(List()); } catch (Exception e) { Program.Emit("{\"type\":\"error\",\"where\":\"apps\",\"message\":" + Program.J(e.Message) + "}"); }
+            finally { busy = 0; }
+        });
+        t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
+    }
+    static string List() {
+        var M = System.Reflection.BindingFlags.InvokeMethod; var G = System.Reflection.BindingFlags.GetProperty;
+        object sh = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
+        object items = Call(Call(sh, "NameSpace", M, "shell:AppsFolder"), "Items", M);
+        int n = (int)Call(items, "Count", G);
+        var parts = new System.Collections.Generic.List<string>();
+        var seen = new System.Collections.Generic.HashSet<string>();
+        for (int i = 0; i < n; i++) {
+            object it = Call(items, "Item", M, i);
+            string name = Call(it, "Name", G) as string, id = Call(it, "Path", G) as string;
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
+            string exe = null;
+            try { exe = Call(it, "ExtendedProperty", M, "System.Link.TargetParsingPath") as string; } catch { }
+            if (exe == null && id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && id.Contains("\\")) exe = id;
+            parts.Add("{\"id\":" + Program.J(id) + ",\"name\":" + Program.J(name) + ",\"exe\":" + Program.J(exe) + ",\"icon\":" + Program.J(IconUrl("shell:AppsFolder\\" + id, 48)) + "}");
+        }
+        var pic = new System.Text.StringBuilder(260);
+        string picUrl = null; // hesap resmi BMP gelir; Electron BMP okuyamadığı için PNG'ye çevir
+        try {
+            if (SHGetUserPicturePath(null, 0x80000000, pic, 260) == 0 && File.Exists(pic.ToString()))
+                using (var img = System.Drawing.Image.FromFile(pic.ToString()))
+                using (var bmp = new System.Drawing.Bitmap(img, 96, 96))
+                using (var ms = new MemoryStream()) { bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png); picUrl = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray()); }
+        } catch { }
+        return "{\"type\":\"apps\",\"pic\":" + Program.J(picUrl) + ",\"list\":[" + string.Join(",", parts) + "]}";
+    }
+
+    public static void Launch(string id) {
+        if (id.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0) return;
+        System.Diagnostics.Process.Start("explorer.exe", "\"shell:AppsFolder\\" + id + "\"");
+    }
+
+    // ---- Açık pencereler: görev çubuğundaki gibi (görünür, sahipsiz, araç penceresi değil, gizlenmemiş) ----
+    static readonly System.Collections.Generic.Dictionary<int, string> exeCache = new System.Collections.Generic.Dictionary<int, string>();
+    static string ExeOf(int pid) {
+        string s;
+        if (exeCache.TryGetValue(pid, out s)) return s;
+        IntPtr h = OpenProcess(0x1000, false, pid); // QUERY_LIMITED_INFORMATION
+        if (h != IntPtr.Zero) {
+            var b = new System.Text.StringBuilder(1024); int size = b.Capacity;
+            if (QueryFullProcessImageName(h, 0, b, ref size)) s = b.ToString();
+            CloseHandle(h);
+        }
+        if (exeCache.Count > 500) exeCache.Clear();
+        return exeCache[pid] = s;
+    }
+    static string lastTasks = "";
+    public static void EmitTasks(bool force = false) {
+        string j;
+        try { j = Tasks(); } catch { return; }
+        if (!force && j == lastTasks) return;
+        lastTasks = j; Program.Emit(j);
+    }
+    static string Tasks() {
+        var parts = new System.Collections.Generic.List<string>();
+        IntPtr fg = GetAncestor(GetForegroundWindow(), 3); // GA_ROOTOWNER
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+            int ex = GetWindowLong(h, -20);
+            if ((ex & 0x80) != 0 && (ex & 0x40000) == 0) return true;   // araç penceresi (APPWINDOW değilse)
+            int cloaked; if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+            var title = new System.Text.StringBuilder(256);
+            if (GetWindowText(h, title, 256) == 0) return true;
+            int pid; GetWindowThreadProcessId(h, out pid);
+            if (pid == AdaWin.SelfPid) return true;
+            var cls = new System.Text.StringBuilder(128); GetClassName(h, cls, 128);
+            string c = cls.ToString();
+            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd") return true;
+            string exe = ExeOf(pid), aumid = null;
+            if (exe != null && exe.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) {
+                // UWP (Ayarlar, Hesap Makinesi): asıl uygulama alt pencerenin sürecinde; küçültülünce alt pencere ayrılır
+                string inner = null;
+                EnumChildWindows(h, (ch, l2) => { int cp; GetWindowThreadProcessId(ch, out cp); if (cp != pid) { inner = ExeOf(cp); return false; } return true; }, IntPtr.Zero);
+                aumid = WindowAumid(h);
+                if (inner == null && aumid == null) return true;
+                exe = inner ?? exe;
+            }
+            parts.Add("{\"h\":\"" + h.ToInt64() + "\",\"exe\":" + Program.J(exe) + ",\"aumid\":" + Program.J(aumid) + ",\"title\":" + Program.J(title.ToString()) + ",\"min\":" + (IsIconic(h) ? "true" : "false") + "}");
+            return true;
+        }, IntPtr.Zero);
+        return "{\"type\":\"tasks\",\"fg\":\"" + fg.ToInt64() + "\",\"list\":[" + string.Join(",", parts) + "]}";
+    }
+
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant v);
+    static string WindowAumid(IntPtr h) {
+        Guid iid = typeof(IPropertyStore).GUID; IPropertyStore ps;
+        if (SHGetPropertyStoreForWindow(h, ref iid, out ps) != 0 || ps == null) return null;
+        string s = null;
+        try {
+            var k = new PropKey { fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 }; PropVariant v; // PKEY_AppUserModel_ID
+            if (ps.GetValue(ref k, out v) == 0) { if (v.vt == 31) s = Marshal.PtrToStringUni(v.p); PropVariantClear(ref v); }
+        } finally { Marshal.ReleaseComObject(ps); }
+        return string.IsNullOrEmpty(s) ? null : s;
+    }
+
+    public static void Activate(IntPtr h) {
+        if (IsIconic(h)) ShowWindow(h, 9); // SW_RESTORE
+        int dummy;
+        uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out dummy), me = GetCurrentThreadId();
+        // Ön plana getirme kısıtı: ön plandaki iş parçacığının girdisine bağlanınca izin verilir
+        bool attached = fgThread != me && AttachThreadInput(me, fgThread, true);
+        SetForegroundWindow(h); BringWindowToTop(h);
+        if (attached) AttachThreadInput(me, fgThread, false);
+        if (GetAncestor(GetForegroundWindow(), 3) != h) SwitchToThisWindow(h, true);
+    }
+    public static void Minimize(IntPtr h) { ShowWindow(h, 6); }
 }
 
 // Adanın arkasındaki gerçek cam: Windows.UI.Composition HostBackdropBrush + yuvarlak kırpma.
@@ -1061,6 +1247,14 @@ public static class Program {
             return;
         }
         if (line == "devbatt") { lastDevBatt = ""; PollDevBatt(); return; }
+        if (line == "apps") { AdaApps.ListAsync(); return; }
+        if (line == "tasks") { AdaApps.EmitTasks(true); return; }
+        if (line.StartsWith("launch ")) { AdaApps.Launch(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(line.Substring(7)))); return; }
+        if (line.StartsWith("activate ") || line.StartsWith("minimize ")) {
+            long hw; if (!long.TryParse(line.Substring(9), out hw)) return;
+            if (line[0] == 'a') AdaApps.Activate(new IntPtr(hw)); else AdaApps.Minimize(new IntPtr(hw));
+            return;
+        }
         if (line.StartsWith("btdisc ")) {
             bool ok = AdaDevBatt.Disconnect(line.Substring(7));
             Emit("{\"type\":\"btdisc\",\"ok\":" + (ok ? "true" : "false") + "}");

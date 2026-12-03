@@ -123,6 +123,10 @@
         <div class="sub">Başlangıç, monitörler ve sistem bilgisi</div>
         <div class="card">
           <div class="row">
+            <div class="lbl"><b>Adın</b><span>Açılış karşılamasında ve uygulama menüsünde. Boşsa bilgisayar adı.</span></div>
+            <input type="text" id="userName" maxlength="40" spellcheck="false" style="width:200px">
+          </div>
+          <div class="row">
             <div class="lbl"><b>Windows ile başlat</b><span>Oturum açınca ada kendiliğinden gelsin</span></div>
             <label class="sw"><input type="checkbox" id="autoStart"><i></i></label>
           </div>
@@ -306,6 +310,8 @@
   <script>
     const $ = (id) => document.getElementById(id);
     const TOOL_INFO = {
+      apps: ['🚀', 'Uygulamalar', 'Ara, sabitle, aç; sabitlenenler mini görev çubuğunda'],
+      notifs: ['🔔', 'Bildirim geçmişi', 'Kaçırdığın bildirimler'],
       timer: ['⏱️', 'Zamanlayıcı', 'Geri sayım, adada halka olarak'],
       calendar: ['📅', 'Takvim', 'Ay görünümü ve gün ayrıntısı'],
       screenshot: ['📸', 'Ekran görüntüsü', 'Windows Ekran Alıntısı'],
@@ -473,6 +479,8 @@
         const [ic, name, desc] = TOOL_INFO[t] || ['•', t, ''];
         tools.insertAdjacentHTML('beforeend', `<div class="tool"><div class="ti">${ic}</div><div class="tl"><b>${name}</b><span>${desc}</span></div><label class="sw"><input type="checkbox" data-tool="${t}" ${s.tools.includes(t) ? 'checked' : ''}><i></i></label></div>`);
       }
+      $('userName').value = s.userName || '';
+      $('userName').placeholder = s.hostname || '';
       $('city').value = s.city || '';
       if (s.cityLabel) $('city-status').innerHTML = `<span class="ok">✓ ${s.cityLabel}</span>`;
       $('ics').value = (s.icsUrls || []).join('\n');
@@ -502,6 +510,7 @@
         customTools,
         tools: [...document.querySelectorAll('[data-tool]')].filter((x) => x.checked).map((x) => x.dataset.tool),
         city: $('city').value,
+        userName: $('userName').value,
         icsUrls: $('ics').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
         reminderMin: +$('rem').value,
       });

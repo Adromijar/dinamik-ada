@@ -58,6 +58,7 @@
 
       <!-- Ana sayfa -->
       <div class="page" id="p-home" data-w="440">
+        <section id="x-dock" class="dock"></section>
         <section id="x-tools"></section>
 
         <section id="x-media">
@@ -222,6 +223,21 @@
         </div>
         <div class="chips center"><button class="chip" id="pw-dl" title="İndirme (Steam, Epic, tarayıcı...) bitince 10 dk sonra">⬇ İndirme bitince</button></div>
         <div class="chips center"><button class="chip danger" id="pw-cancel" hidden>İptal et</button></div>
+      </div>
+
+      <!-- Uygulamalar: ad + arama + sabitlenenler + tüm uygulamalar -->
+      <div class="page" id="p-apps" data-w="520">
+        <div class="p-head"><button class="back" data-back></button><span class="me-pic" id="me-pic"></span><span id="me-name" class="ellipsis"></span><span class="spacer"></span><input id="app-search" class="text-in" placeholder="Uygulama ara…" spellcheck="false" autocomplete="off"></div>
+        <div class="apps-sec" id="apps-pinned-h">Sabitlenenler</div>
+        <div class="app-grid" id="apps-pinned"></div>
+        <div class="apps-sec">Tüm uygulamalar <span class="apps-hint">· sağ tık: sabitle / kaldır</span></div>
+        <div class="app-grid scroll" id="apps-all"></div>
+      </div>
+
+      <!-- Bildirim geçmişi -->
+      <div class="page" id="p-notifs" data-w="440">
+        <div class="p-head"><button class="back" data-back></button><span>Bildirimler</span><span class="spacer"></span><button class="link small" id="notifs-clear">Temizle</button></div>
+        <div class="clip-list" id="notifs-list"></div>
       </div>
 
       <!-- Notlar -->
