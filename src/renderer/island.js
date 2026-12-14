@@ -160,10 +160,15 @@ function render() {
   if (st === 'expanded') {
     const pg = $('p-' + S.page);
     const lock = S.page !== 'home' && pageLock;
-    pg.style.width = pg.dataset.w + 'px';
-    w = Math.max(+pg.dataset.w, lock ? lock.w : 0);
+    const pw = +pg.dataset.w;
+    pg.style.width = pw + 'px';
+    pg.style.zoom = 1;
+    // Büyük adada küçük sekme orantılı büyüsün (en çok 1,5x); ada sekmeden küçükse büyütme yok
+    const z = lock ? Math.min(1.5, Math.max(1, Math.min(lock.w / pw, lock.h / pg.offsetHeight))) : 1;
+    pg.style.zoom = z;
+    w = Math.max(Math.round(pw * z), lock ? lock.w : 0);
     $('v-expanded').style.width = w + 'px';
-    h = Math.max(pg.offsetHeight, lock ? lock.h : 0);
+    h = Math.max(Math.round(pg.getBoundingClientRect().height), lock ? lock.h : 0);
   }
 
   const showBubble = st === 'compact' && timerActive();
