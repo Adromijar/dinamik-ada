@@ -168,7 +168,7 @@ function render() {
     pg.style.zoom = z;
     w = Math.max(Math.round(pw * z), lock ? lock.w : 0);
     $('v-expanded').style.width = w + 'px';
-    h = Math.max(Math.round(pg.getBoundingClientRect().height), lock ? lock.h : 0);
+    h = Math.max(Math.round(pg.offsetHeight * z), lock ? lock.h : 0); // offsetHeight animasyon dönüşümünden etkilenmez
   }
 
   const showBubble = st === 'compact' && timerActive();
