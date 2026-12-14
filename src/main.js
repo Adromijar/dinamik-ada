@@ -11,7 +11,7 @@ const ical = require('node-ical');
 const WIN_W = 860; // araç kutucukları tek satırda yana genişleyebilsin (16 kutucuğa kadar)
 const WIN_H = 540;
 const ANIMS = ['none', 'flow', 'shimmer', 'pulse'];
-const ALL_TOOLS = ['apps', 'notifs', 'timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
+const ALL_TOOLS = ['apps', 'notifs', 'games', 'timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
 const API_PORT = 47800;
 
 let win = null;
@@ -473,6 +473,17 @@ ipcMain.on('tool', (_e, name, arg) => {
       if (appsCache) send('sys', appsCache);
       if (!appsCache || Date.now() - appsCache.at > 10 * 60e3) helperCommand('apps');
       break;
+    case 'games':
+      // Liste saatte bir yenilenir; açılışta önbellek hemen gider
+      if (gamesCache) send('sys', gamesCache);
+      if (!gamesCache || Date.now() - gamesCache.at > 60 * 60e3) fetchFreeGames();
+      break;
+    case 'game': {
+      // Yalnızca kendi listemizdeki adresler açılır (renderer'dan gelen URL'ye güvenme)
+      const g = gamesCache && gamesCache.list[arg];
+      if (g && g.url) shell.openExternal(g.url);
+      break;
+    }
     case 'launch':
       if (typeof arg === 'string' && arg.length < 600 && !/["\r\n]/.test(arg)) helperCommand('launch ' + Buffer.from(arg, 'utf8').toString('base64'));
       break;
@@ -922,6 +933,44 @@ ipcMain.on('volume', (_e, v) => {
 // Eski arayüz sürümleriyle uyumluluk: artık fare durumu pointerPoll() ile belirleniyor
 ipcMain.on('interactive', () => {});
 ipcMain.on('open-settings', () => openSettings());
+
+// ---------- Bedava oyunlar (Epic/Steam/GOG kendi listeleri, anahtar gerektirmez) ----------
+let gamesCache = null;
+let gamesBusy = false;
+async function fetchFreeGames() {
+  if (gamesBusy) return;
+  gamesBusy = true;
+  const list = [];
+  const get = async (u) => (await fetch(u, { signal: AbortSignal.timeout(15000) })).json();
+  const free = (offers) => ((offers && offers[0] && offers[0].promotionalOffers) || []).find((o) => o.discountSetting && o.discountSetting.discountPercentage === 0);
+  const res = await Promise.allSettled([
+    get('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=tr&country=TR&allowCountries=TR').then((j) => {
+      for (const e of j.data.Catalog.searchStore.elements) {
+        const p = e.promotions || {};
+        const cur = free(p.promotionalOffers);
+        const up = !cur && free(p.upcomingPromotionalOffers);
+        if (!cur && !up) continue;
+        const img = (e.keyImages.find((k) => k.type === 'OfferImageWide') || e.keyImages[0] || {}).url;
+        const worth = e.price && e.price.totalPrice && e.price.totalPrice.fmtPrice && e.price.totalPrice.fmtPrice.originalPrice;
+        // Şimdi bedava olan: doğrudan Epic ödeme sayfası (yalnızca "Sipariş ver" kalır)
+        list.push({ store: 'Epic', title: e.title, img, worth: worth !== '0' ? worth : '', ends: cur && cur.endDate, starts: up && up.startDate, url: cur ? `https://store.epicgames.com/purchase?offers=1-${e.namespace}-${e.id}` : null });
+      }
+    }),
+    get('https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&count=50&cc=tr&l=turkish').then((j) => {
+      for (const it of j.items || []) {
+        const id = (String(it.logo).match(/\/apps\/(\d+)\//) || [])[1];
+        if (id) list.push({ store: 'Steam', title: it.name, img: it.logo, url: `steam://store/${id}` });
+      }
+    }),
+    get('https://catalog.gog.com/v1/catalog?limit=20&price=between:0,0&discounted=eq:true&productType=in:game,pack&countryCode=TR&locale=en-US&currencyCode=USD').then((j) => {
+      for (const p of j.products || []) list.push({ store: 'GOG', title: p.title, img: p.coverHorizontal, worth: p.price && p.price.base, url: p.storeLink });
+    }),
+  ]);
+  list.sort((a, b) => !!b.url - !!a.url);
+  gamesCache = { type: 'freegames', at: Date.now(), list, err: res.every((r) => r.status === 'rejected') };
+  gamesBusy = false;
+  send('sys', gamesCache);
+}
 
 // ---------- Hava durumu (Open-Meteo, anahtar gerektirmez) ----------
 let lastWeather = null;

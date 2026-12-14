@@ -459,3 +459,12 @@ body.backed .nl { background: linear-gradient(var(--tile), var(--tile)), rgb(0 0
 #v-notif.hero .notif-icon svg { width: calc(32px * var(--k)); height: calc(32px * var(--k)); }
 #v-notif.hero #n-title { font-size: calc(19px * var(--k)); }
 #v-notif.hero #n-body { font-size: calc(14px * var(--k)); margin-top: calc(3px * var(--k)); }
+/* Bedava oyunlar */
+.nl.game { cursor: pointer; }
+.nl.game:hover { background: var(--tile-hover, rgba(255, 255, 255, .14)); }
+.nl.game.soon { cursor: default; opacity: .55; }
+.gm-img { width: 64px; height: 30px; border-radius: 6px; flex: none; overflow: hidden; background: rgba(255, 255, 255, .1); }
+.gm-img img { width: 100%; height: 100%; object-fit: cover; }
+.gm-go { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--ui); color: #fff; flex: none; }
+.nl.game.soon .gm-go { background: rgba(255, 255, 255, .12); }
+.games-hint { margin-top: 6px; opacity: .7; }

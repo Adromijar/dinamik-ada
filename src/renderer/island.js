@@ -43,6 +43,7 @@ const ICON = {
   keyboard: P('M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zM5 11h2v2H5v-2zm0-3h2v2H5V8zm11 8H8v-2h8v2zm0-3h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z'),
   lock: P('M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 1 1 4 0v2h-4V7z'),
   check: P('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'),
+  gift: P('M20 7h-2.18A3 3 0 0 0 12 3.4 3 3 0 0 0 6.18 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8h1a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM15 5a1 1 0 1 1 0 2h-2V6a1 1 0 0 1 2-1zM9 5a1 1 0 0 1 2 1v1H9a1 1 0 1 1 0-2zm2 15H7v-8h4zm0-10H5V9h6zm6 10h-4v-8h4zm2-10h-6V9h6z'),
   apps: P('M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z'),
   gear: P('M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1L14.4 2.4a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4L9 5.1a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.7c0 .2.3.4.5.4h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'),
 };
@@ -324,6 +325,7 @@ function showPage(name, silent = false) {
   if (name === 'power') powerUI();
   if (name === 'apps') { $('app-search').value = ''; renderApps(); bridge.tool('apps'); }
   if (name === 'notifs') renderNotifs();
+  if (name === 'games') { renderGames(); bridge.tool('games'); }
   if (name === 'wifi') { $('wifi-pw').hidden = true; renderWifi(); if (S.radios && S.radios.wifi === 'on') { S.wifiBusy = 'scan'; bridge.tool('wifiscan'); } }
   if (name === 'bt') { renderBt(); if (S.radios && S.radios.bt === 'on') bridge.tool('btdevs'); }
   document.body.classList.toggle('hot', pointerInside || S.pinned);
@@ -358,6 +360,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- Araç kutucukları ----------
 const TOOLS = {
   apps: { label: 'Uygulama', icon: 'apps', title: 'Uygulamalar (ara, sabitle, aç)', run: () => showPage('apps') },
+  games: { label: 'Oyunlar', icon: 'gift', title: 'Bedava oyunlar (Epic, Steam, GOG)', run: () => showPage('games') },
   notifs: { label: 'Bildirim', icon: 'bell', title: 'Bildirim geçmişi', run: () => showPage('notifs') },
   timer: { label: 'Sayaç', icon: 'timer', title: 'Zamanlayıcı', run: () => showPage('timer') },
   calendar: { label: 'Takvim', icon: 'calendar', title: 'Takvim', run: () => showPage('calendar') },
@@ -486,6 +489,29 @@ function renderNotifs() {
     box.appendChild(el);
   }
 }
+// ---------- Bedava oyunlar ----------
+function renderGames() {
+  const box = $('games-list');
+  const g = S.games;
+  $('games-state').textContent = g ? (g.err ? 'bağlanılamadı' : '') : 'yükleniyor…';
+  box.innerHTML = '';
+  if (!g) return;
+  if (!g.list.length) { box.innerHTML = `<div class="cal-empty">${g.err ? 'Mağazalara ulaşılamadı' : 'Şu an bedava oyun yok'}</div>`; return; }
+  const day = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  g.list.forEach((it, i) => {
+    const el = document.createElement('div');
+    el.className = 'nl game' + (it.url ? '' : ' soon');
+    el.innerHTML = '<div class="gm-img"></div><div class="nl-main"><div class="nl-t"></div><div class="nl-b"></div></div><span class="gm-go"></span>';
+    if (it.img) { const im = document.createElement('img'); im.src = it.img; im.alt = ''; el.querySelector('.gm-img').appendChild(im); }
+    el.querySelector('.nl-t').textContent = it.title;
+    const when = it.ends ? `son gün ${day(it.ends)}` : it.starts ? `${day(it.starts)} başlıyor` : '';
+    el.querySelector('.nl-b').textContent = [it.store, it.worth && `${it.worth} yerine bedava`, when].filter(Boolean).join(' · ');
+    el.querySelector('.gm-go').textContent = it.url ? 'Al' : 'Yakında';
+    if (it.url) { el.title = `${it.store} sayfasını aç`; el.onclick = () => bridge.tool('game', i); }
+    box.appendChild(el);
+  });
+}
+
 $('notifs-clear').onclick = () => { S.log = []; renderNotifs(); render(); };
 
 // ---------- Uygulamalar ve mini görev çubuğu ----------
@@ -1433,6 +1459,7 @@ bridge.onSys((m) => {
   else if (m.type === 'wifi') onWifi(m);
   else if (m.type === 'wificonn') onWifiConn(m);
   else if (m.type === 'tasks') onTasks(m);
+  else if (m.type === 'freegames') { S.games = m; if (S.page === 'games') { renderGames(); render(); } }
   else if (m.type === 'apps') { S.apps = m; if (S.page === 'apps') renderApps(); }
 });
 bridge.toolGet('tasks').then((t) => { if (t && !S.tasks) onTasks(t); });
