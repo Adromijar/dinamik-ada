@@ -1227,8 +1227,10 @@ public static class Program {
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
 
+    static volatile bool hidden = false; // ada gizliyken (tam ekran) ses/mikrofon/radyo/medya yoklaması durur
     static void Command(string line) {
         line = line.Trim();
+        if (line == "hidden 1" || line == "hidden 0") { hidden = line == "hidden 1"; forceMedia = true; return; }
         if (line == "net") {
             long rx = 0, tx = 0;
             foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
@@ -1344,12 +1346,14 @@ public static class Program {
                 try { Command(line); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"command\",\"message\":" + J(e.Message) + "}"); }
             }
             if (AdaInput.Closed) return 0; // Electron kapandı
-            PollVolume();
-            if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
-            if (tick % 10 == 0) PollRadios(); // Wi-Fi / Bluetooth başka yerden açılıp kapanırsa
+            if (!hidden) {
+                PollVolume();
+                if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün
+                if (tick % 10 == 0) PollRadios(); // Wi-Fi / Bluetooth başka yerden açılıp kapanırsa
+            }
             if (tick % 150 == 0) PollDevBatt(); // kablosuz fare / kulaklık pili, 30 sn'de bir
             else if (tick % 25 == 0 && AdaDevBatt.RazerChanged()) PollDevBatt(); // kulaklık açılıp kapanınca hemen
-            if (forceMedia || tick % 5 == 0) {
+            if (forceMedia || (!hidden && tick % 5 == 0)) {
                 forceMedia = false;
                 try { PollMedia(); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"media\",\"message\":" + J(e.Message) + "}"); }
             }

@@ -777,12 +777,14 @@ function updatePresence(immediate = false) {
         log('gizlendi', lastMonitors.map((m) => m.busy && `${m.busy}: ${m.by}`).filter(Boolean));
         parkWindow();
         send('visible', false);
+        helperCommand('hidden 1');
       }
       return;
     }
     const moved = target.id !== currentDisplayId;
     if (parked) {
       unparkWindow(target);
+      helperCommand('hidden 0');
       send('visible', true);
       send('appear');
       resyncWindow('gösterildi');
@@ -816,7 +818,7 @@ function startHelper() {
       return;
     }
     if (process.env.ADA_DEBUG) console.log('[sys]', JSON.stringify(msg).slice(0, 220));
-    if (msg.type === 'ready') { helperRestarts = 0; setTimeout(checkWallpapers, 3000); }
+    if (msg.type === 'ready') { helperRestarts = 0; setTimeout(checkWallpapers, 3000); if (parked) helperCommand('hidden 1'); }
     else if (msg.type === 'error') console.warn('[helper]', msg.where, msg.message);
     else if (msg.type === 'monitors') {
       lastMonitors = msg.list || [];

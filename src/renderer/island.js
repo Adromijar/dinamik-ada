@@ -900,7 +900,7 @@ function onVolume(v) {
   $('s-vol').style.setProperty('--v', $('s-vol').value + '%');
   $('s-mute').innerHTML = v.muted || v.level === 0 ? ICON.mute : v.level < 0.5 ? ICON.volLow : ICON.vol;
   if (!S.draggingVol) $('s-volv').textContent = '%' + (v.muted ? 0 : Math.round(v.level * 100));
-  if (changed && !S.draggingVol) showVolumeHud();
+  if (changed && !S.draggingVol && S.visible && Date.now() - shownAt > 1500) showVolumeHud();
 }
 const vol = $('s-vol');
 vol.addEventListener('pointerdown', () => (S.draggingVol = true));
@@ -1600,8 +1600,10 @@ bridge.onStats(onStats);
 bridge.onWallpaper(onWallpaper);
 bridge.onGeometry(onGeometry);
 bridge.onClipboard((list) => { S.clips = list || []; if (S.page === 'clipboard') renderClips(); });
+let shownAt = 0;
 bridge.onVisible((v) => {
   S.visible = v;
+  if (v) shownAt = Date.now();
   document.body.classList.toggle('offscreen', !v);
   if (v) { updateClock(); timerUI(); updateMediaUI(); if (S.stats) onStats(S.stats); render(); }
 });

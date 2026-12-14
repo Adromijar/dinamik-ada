@@ -480,3 +480,5 @@ body.backed .nl { background: linear-gradient(var(--tile), var(--tile)), rgb(0 0
 #fx i.c { width: 6px; height: 9px; border-radius: 1px; background: var(--c); opacity: .9; }
 @keyframes fx-fall { to { transform: translate(var(--dx), calc(var(--h, 120px) + 32px)) rotate(var(--r)); } }
 body.offscreen #fx i { animation-play-state: paused; }
+/* Gizliyken (tam ekran) hiçbir animasyon kare çizmesin */
+body.offscreen *, body.offscreen *::before, body.offscreen *::after { animation-play-state: paused !important; }
