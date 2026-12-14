@@ -476,3 +476,5 @@ body.backed .nl { background: linear-gradient(var(--tile), var(--tile)), rgb(0 0
 body.offscreen #fx i { animation-play-state: paused; }
 /* Gizliyken (tam ekran) hiçbir animasyon kare çizmesin */
 body.offscreen *, body.offscreen *::before, body.offscreen *::after { animation-play-state: paused !important; }
+/* Görünmeyen görünümlerdeki animasyonlar (görev çubuğu parlaması vb.) boşuna kare çizmesin */
+.view:not(.active) *, .view:not(.active) *::before, .view:not(.active) *::after { animation-play-state: paused !important; }

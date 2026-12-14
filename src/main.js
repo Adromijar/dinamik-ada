@@ -68,6 +68,7 @@ const DEFAULTS = {
   grad2: '#bf5af2',    // gradyan bitiş rengi
   customTools: [],     // [{id, name, icon, target}] kullanıcının eklediği kısayollar
   showStats: true,     // boştaki adada CPU / RAM göster
+  showSeconds: true,   // saatte saniye (kapalıyken ada dakikada bir yenilenir)
   tools: ALL_TOOLS.slice(),
   glassClear: 0,       // cam saydamlığı (%): 0 = tam buzlu, yükseldikçe arkası net görünür
   iconColor: 'auto',   // simge rengi: 'auto' = vurgu rengi, ya da '#rrggbb'
@@ -90,6 +91,7 @@ function configPayload() {
     grad2: settings.grad2,
     customTools: settings.customTools.map(({ id, name, icon }) => ({ id, name, icon })),
     showStats: settings.showStats,
+    showSeconds: settings.showSeconds !== false,
     iconColor: settings.iconColor,
     tileAlpha: settings.tileAlpha,
     anim: settings.anim,
@@ -102,11 +104,20 @@ function configPayload() {
 }
 let settings = { ...DEFAULTS };
 const displayName = () => settings.userName || os.hostname();
+let settingsBroken = false; // dosya okunamadıysa üstüne yazma (eski ayarlar kaybolmasın)
 function loadSettings() {
+  settingsBroken = false;
+  const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   try {
-    settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8')) };
-  } catch {
-    settings = { ...DEFAULTS };
+    settings = { ...DEFAULTS, ...read(SETTINGS_FILE()) };
+  } catch (e) {
+    try {
+      settings = { ...DEFAULTS, ...read(SETTINGS_FILE() + '.bak') }; // yarım yazılmışsa son sağlam kopya
+      log('ayarlar yedekten yüklendi');
+    } catch {
+      settings = { ...DEFAULTS };
+      settingsBroken = e.code !== 'ENOENT'; // hiç yoksa ilk kurulum: yazılabilir
+    }
   }
   // Güncellemeyle gelen yeni araçlar mevcut kullanıcıda da açık gelsin (kapattıkları kapalı kalır)
   const known = Array.isArray(settings.knownTools) ? settings.knownTools : ALL_TOOLS.slice(0, 8);
@@ -117,9 +128,15 @@ function loadSettings() {
     try { saveSettings(); } catch {}
   }
 }
-function saveSettings() {
-  fs.mkdirSync(path.dirname(SETTINGS_FILE()), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(settings, null, 2));
+function saveSettings(force = false) {
+  if (settingsBroken && !force) return; // bozuk dosyayı varsayılanlarla ezme; kullanıcı Kaydet'e basınca yazılır
+  const f = SETTINGS_FILE();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  // Önce geçici dosyaya yaz, sonra yerine taşı: yazarken kapanırsa (güncelleme) yarım dosya kalmaz
+  fs.writeFileSync(f + '.tmp', JSON.stringify(settings, null, 2));
+  try { fs.copyFileSync(f, f + '.bak'); } catch {}
+  fs.renameSync(f + '.tmp', f);
+  settingsBroken = false;
 }
 
 // ---------- Ada penceresi ----------
@@ -234,8 +251,11 @@ function pointerPoll() {
     // İmleç adanın üstündeyken bunu ~5 kez/sn yeniden uygula (ucuz) ki tıklamalar her zaman gelsin.
     win.setIgnoreMouseEvents(false);
   } else if (!inside && ++reapplyTick % 50 === 0) {
-    win.setIgnoreMouseEvents(true); // ters yönde de takılı kalmasın (~2 sn'de bir)
+    win.setIgnoreMouseEvents(true); // ters yönde de takılı kalmasın (birkaç sn'de bir)
   }
+  // Yakın mı? (adanın 200 px çevresi): yakınsa sık yokla ki ada gecikmeden açılsın
+  const near = 200;
+  return inside || hitRects.some((r) => x >= r.x - near && x <= r.x + r.w + near && y >= r.y - near && y <= r.y + r.h + near);
 }
 let reapplyTick = 0;
 function setInteractive(on) {
@@ -1186,6 +1206,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.anim = ANIMS.includes(s.anim) ? s.anim : 'none';
   settings.season = SEASON_OPTS.includes(s.season) ? s.season : 'auto';
   settings.showStats = !!s.showStats;
+  settings.showSeconds = !!s.showSeconds;
   settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
   if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);
   const city = String(s.city || '').trim();
@@ -1205,7 +1226,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
   settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
   settings.userName = String(s.userName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  saveSettings();
+  saveSettings(true); // kullanıcı Kaydet'e bastı: bozuk dosya olsa da yaz
   previewAppearance = null; previewClear = null;
   send('config', configPayload());
   updateGlass();
@@ -1388,7 +1409,7 @@ app.whenReady().then(() => {
   setInterval(refreshWeather, 15 * 60e3);
   setInterval(refreshCalendar, 10 * 60e3);
   setInterval(sampleStats, 2000);
-  setInterval(pointerPoll, 40); // ~25 kez/sn, çok ucuz (tek bir imleç konumu okuması)
+  (function pollLoop() { setTimeout(pollLoop, pointerPoll() ? 40 : 120); })(); // fare yakındaysa 25/sn, uzaktaysa ~8/sn
   setInterval(watchdog, 10000);
   // Boştayken (fare adada değilken) tüm süreçlerin çalışma kümesini boşalt
   setInterval(() => {

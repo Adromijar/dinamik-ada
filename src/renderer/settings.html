@@ -141,6 +141,10 @@
             <div class="lbl"><b>Adada CPU / RAM göster</b><span>Boştaki adada işlemci ve bellek kullanımı. Ayrıntılar genişletilmiş görünümde her zaman var.</span></div>
             <label class="sw"><input type="checkbox" id="showStats"><i></i></label>
           </div>
+          <div class="row">
+            <div class="lbl"><b>Saatte saniye göster</b><span>Kapalıyken ada saniyede bir yerine dakikada bir yenilenir (daha az işlemci)</span></div>
+            <label class="sw"><input type="checkbox" id="showSeconds"><i></i></label>
+          </div>
         </div>
       </section>
 
@@ -471,6 +475,7 @@
       $('autoStart').checked = !!s.autoStart;
       $('hideOn').value = s.hideOn;
       $('showStats').checked = s.showStats !== false;
+      $('showSeconds').checked = s.showSeconds !== false;
       document.querySelector(`input[name=appearance][value=${s.appearance || 'glass'}]`).checked = true;
       $('idleAlpha').value = s.idleAlpha ?? 45; bindRange('idleAlpha');
       $('hoverAlpha').value = s.hoverAlpha ?? 70; bindRange('hoverAlpha');
@@ -511,6 +516,7 @@
         autoStart: $('autoStart').checked,
         hideOn: $('hideOn').value,
         showStats: $('showStats').checked,
+        showSeconds: $('showSeconds').checked,
         appearance: document.querySelector('input[name=appearance]:checked').value,
         idleAlpha: +$('idleAlpha').value,
         hoverAlpha: +$('hoverAlpha').value,

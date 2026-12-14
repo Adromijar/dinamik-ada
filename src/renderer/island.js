@@ -139,7 +139,7 @@ function computeState() {
   return 'idle';
 }
 
-// Dalga çubukları JS ile 8 kare/sn: CSS animasyonu 60 kare/sn saydam pencereyi baştan çizdiriyordu (~%17 CPU)
+// Dalga çubukları JS ile 4 kare/sn: CSS animasyonu 60 kare/sn saydam pencereyi baştan çizdiriyordu (~%17 CPU)
 let barsTimer = 0;
 function syncBars(on) {
   if (on === !!barsTimer) return;
@@ -149,7 +149,7 @@ function syncBars(on) {
       if (!box.offsetParent) continue;
       for (const i of box.children) i.style.transform = `scaleY(${(0.25 + Math.random() * 0.75).toFixed(2)})`;
     }
-  }, 125);
+  }, 250);
 }
 let current = null;
 let pageLock = null; // {w,h}: alt sekme açılırken adanın boyutu
@@ -997,10 +997,12 @@ function updateClock() {
   checkReminders(); // gizliyken de hatırlatmalar çalışsın
   if (!S.visible) return;
   const d = new Date();
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}` + (S.cfg.showSeconds === false ? '' : `:${pad(d.getSeconds())}`);
   const txt = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}  ${time}`;
-  document.querySelectorAll('[data-clock]').forEach((el) => (el.textContent = txt));
-  $('s-date').textContent = `${d.getDate()} ${MONTHS[d.getMonth()]} ${DAYS[d.getDay()]}`;
+  // Yalnızca değişince yaz: aynı metni yazmak da saydam pencereyi yeniden çizdirir
+  document.querySelectorAll('[data-clock]').forEach((el) => { if (el.textContent !== txt) el.textContent = txt; });
+  const ds = `${d.getDate()} ${MONTHS[d.getMonth()]} ${DAYS[d.getDay()]}`;
+  if ($('s-date').textContent !== ds) $('s-date').textContent = ds;
   if (d.getSeconds() === 0) updateTiles();
 }
 
@@ -1603,6 +1605,7 @@ bridge.onConfig((c) => {
   const seasonChanged = c.season !== S.cfg.season;
   S.cfg = { ...S.cfg, ...c };
   if (seasonChanged) applySeason();
+  updateClock();
   if (pinsChanged) { renderDock(); if (S.page === 'apps') renderApps(); }
   if (toolsChanged) renderTools(); else updateTiles();
   $('x-stats').hidden = false;
