@@ -160,7 +160,7 @@ body.offscreen .bars i, body:not(.hot) #x-bars i { animation-play-state: paused;
 
 /* ---------- Genişletilmiş + sayfalar ---------- */
 #v-expanded { width: 440px; }
-.page { display: none; padding: 14px 18px 12px; }
+.page { display: none; padding: 14px 18px 12px; margin: 0 auto; }
 .page.on { display: block; animation: pageIn .28s var(--ease); }
 @keyframes pageIn { from { opacity: 0; transform: translateY(-4px); } }
 #p-home section + section { border-top: 1px solid var(--line); }

@@ -140,6 +140,7 @@ function computeState() {
 }
 
 let current = null;
+let pageLock = null; // {w,h}: alt sekme açılırken adanın boyutu
 function render() {
   const st = computeState();
   // Görünümü ölçmeden önce aç: gizli görünümün genişliği 0 ölçülür (ada/cam/tıklama alanı dar kalırdı)
@@ -158,9 +159,11 @@ function render() {
   }
   if (st === 'expanded') {
     const pg = $('p-' + S.page);
-    w = +pg.dataset.w;
+    const lock = S.page !== 'home' && pageLock;
+    pg.style.width = pg.dataset.w + 'px';
+    w = Math.max(+pg.dataset.w, lock ? lock.w : 0);
     $('v-expanded').style.width = w + 'px';
-    h = pg.offsetHeight;
+    h = Math.max(pg.offsetHeight, lock ? lock.h : 0);
   }
 
   const showBubble = st === 'compact' && timerActive();
@@ -308,12 +311,15 @@ function showPage(name, silent = false) {
   const prev = S.page;
   S.page = name;
   document.querySelectorAll('#v-expanded .page').forEach((p) => p.classList.toggle('on', p.id === 'p-' + name));
-  // Alt sayfalar sabitlenir: sayfa kısalınca fare dışarıda kalsa da ada kapanmasın; dışarı tıklayınca (blur) kapanır
-  if (name !== 'home') {
+  // Ana sayfadan açılan sekme, ada o anki boyutundan küçülmesin: fare tıkladığı yerde adanın üstünde kalır
+  if (name === 'home') pageLock = null;
+  else if (prev === 'home' && current === 'expanded') pageLock = { w: parseFloat(island.style.width) || 0, h: parseFloat(island.style.height) || 0 };
+  // Metin girilen sayfalarda pencereye odak ver ve ada kapanmasın
+  if (INPUT_PAGES[name]) {
     S.pinned = true;
     bridge.tool('focus', true);
-    if (INPUT_PAGES[name]) setTimeout(() => $(INPUT_PAGES[name]).focus(), 60);
-  } else if (S.pinned) {
+    setTimeout(() => $(INPUT_PAGES[name]).focus(), 60);
+  } else if (INPUT_PAGES[prev] || (prev === 'wifi' && S.pinned)) {
     S.pinned = false;
     bridge.tool('focus', false);
   }
