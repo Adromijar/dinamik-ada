@@ -342,6 +342,25 @@ public static class AdaDevBatt {
     // Fare uykuya geçince yanıt vermez ya da %0 der: son iyi değeri bir süre göster
     static readonly System.Collections.Generic.Dictionary<string, KeyValuePairStr> mouseCache = new System.Collections.Generic.Dictionary<string, KeyValuePairStr>();
     class KeyValuePairStr { public string item; public DateTime at; }
+    // Ada yeniden başlayınca fare uykudaysa da son değer görünsün: önbellek diskte (yol \t öğe \t zaman)
+    static readonly string mouseFile = Path.Combine(Path.GetTempPath(), "dinamik-ada-mouse.txt");
+    static void LoadMouseCache() {
+        try {
+            foreach (var l in File.ReadAllLines(mouseFile)) {
+                var f = l.Split('\t'); long ticks;
+                if (f.Length == 3 && long.TryParse(f[2], out ticks)) mouseCache[f[0]] = new KeyValuePairStr { item = f[1], at = new DateTime(ticks) };
+            }
+        } catch { }
+    }
+    static bool mouseLoaded; static DateTime mouseSaved;
+    static void SaveMouseCache() {
+        mouseSaved = DateTime.Now;
+        try {
+            var lines = new System.Collections.Generic.List<string>();
+            foreach (var kv in mouseCache) lines.Add(kv.Key + "\t" + kv.Value.item + "\t" + kv.Value.at.Ticks);
+            File.WriteAllLines(mouseFile, lines);
+        } catch { }
+    }
 
     public static string Json() {
         var items = new System.Collections.Generic.List<string>();
@@ -356,8 +375,9 @@ public static class AdaDevBatt {
                 } catch { }
             }
             KeyValuePairStr c;
-            if (got != null) mouseCache[p] = new KeyValuePairStr { item = got, at = DateTime.Now };
-            else if (mouseCache.TryGetValue(p, out c) && (DateTime.Now - c.at).TotalMinutes < 15) got = c.item;
+            if (!mouseLoaded) { mouseLoaded = true; LoadMouseCache(); }
+            if (got != null) { bool changed = !mouseCache.TryGetValue(p, out c) || c.item != got; mouseCache[p] = new KeyValuePairStr { item = got, at = DateTime.Now }; if (changed || (DateTime.Now - mouseSaved).TotalMinutes > 10) SaveMouseCache(); }
+            else if (mouseCache.TryGetValue(p, out c) && (DateTime.Now - c.at).TotalHours < 3) got = c.item;
             if (got != null) items.Add(got);
         }
         // Razer kulaklıklar pili kendiliğinden bildirir; Synapse bunu kaydına yazar. Son değeri oradan al.
