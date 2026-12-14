@@ -139,6 +139,18 @@ function computeState() {
   return 'idle';
 }
 
+// Dalga çubukları JS ile 8 kare/sn: CSS animasyonu 60 kare/sn saydam pencereyi baştan çizdiriyordu (~%17 CPU)
+let barsTimer = 0;
+function syncBars(on) {
+  if (on === !!barsTimer) return;
+  if (!on) { clearInterval(barsTimer); barsTimer = 0; return; }
+  barsTimer = setInterval(() => {
+    for (const box of document.querySelectorAll('.bars:not(.paused)')) {
+      if (!box.offsetParent) continue;
+      for (const i of box.children) i.style.transform = `scaleY(${(0.25 + Math.random() * 0.75).toFixed(2)})`;
+    }
+  }, 125);
+}
 let current = null;
 let pageLock = null; // {w,h}: alt sekme açılırken adanın boyutu
 function render() {
@@ -181,6 +193,7 @@ function render() {
   island.style.transform = `translateX(calc(-50% + ${shift}px))`;
   island.classList.toggle('big', st === 'expanded' || st === 'notif');
   syncFx(st, h);
+  syncBars(S.visible && isPlaying() && (st === 'compact' || (st === 'expanded' && S.page === 'home')));
 
   bubble.classList.toggle('show', showBubble);
   bubble.style.left = `calc(50% + ${shift + w / 2 + gap}px)`;
