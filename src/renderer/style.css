@@ -468,3 +468,15 @@ body.backed .nl { background: linear-gradient(var(--tile), var(--tile)), rgb(0 0
 .gm-go { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--ui); color: #fff; flex: none; }
 .nl.game.soon .gm-go { background: rgba(255, 255, 255, .12); }
 .games-hint { margin-top: 6px; opacity: .7; }
+/* Dönemsel tema: boştaki adada küçük simge + parçacıklar */
+.season-ic { font-size: 14px; line-height: 1; display: inline-flex; align-items: center; }
+.season-ic:empty { display: none; }
+.season-ic img { width: 18px; height: 12px; border-radius: 2px; animation: flag-wave 2.4s ease-in-out infinite; transform-origin: left center; }
+#n-icon img[src^="data:image/svg"] { object-fit: contain; animation: flag-wave 2.4s ease-in-out infinite; transform-origin: left center; }
+@keyframes flag-wave { 0%, 100% { transform: skewY(0) scaleX(1); } 50% { transform: skewY(-4deg) scaleX(.94); } }
+#fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; z-index: 5; }
+#fx:empty { display: none; }
+#fx i { position: absolute; top: -16px; left: var(--x); font-style: normal; font-size: var(--s); line-height: 1; opacity: .75; animation: fx-fall var(--d) linear var(--t) infinite; }
+#fx i.c { width: 6px; height: 9px; border-radius: 1px; background: var(--c); opacity: .9; }
+@keyframes fx-fall { to { transform: translate(var(--dx), calc(var(--h, 120px) + 32px)) rotate(var(--r)); } }
+body.offscreen #fx i { animation-play-state: paused; }

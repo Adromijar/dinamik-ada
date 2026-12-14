@@ -225,6 +225,18 @@
               <option value="pulse">Nabız (kenar ışığı)</option>
             </select>
           </div>
+          <div class="row">
+            <div class="lbl"><b>Dönemsel tema</b><span>Mevsime göre simge ve kar, yaprak gibi animasyonlar; bayram ve özel günlerde (23 Nisan, 29 Ekim, yılbaşı…) kutlama bildirimi</span></div>
+            <select id="season">
+              <option value="auto">Otomatik (takvime göre)</option>
+              <option value="winter">Kış</option>
+              <option value="xmas">Yılbaşı</option>
+              <option value="spring">Bahar</option>
+              <option value="summer">Yaz</option>
+              <option value="autumn">Sonbahar</option>
+              <option value="off">Kapalı</option>
+            </select>
+          </div>
         </div>
         <div class="hint">Değişiklikler adada anında önizlenir; kalıcı olması için <b>Kaydet</b>'e basın.</div>
       </section>
@@ -349,6 +361,7 @@
       iconColor,
       tileAlpha: +$('tileAlpha').value,
       anim: $('anim').value,
+      season: $('season').value,
       shape: $('shape').value,
       accent,
       grad1: grad[0],
@@ -466,6 +479,8 @@
       $('tileAlpha').value = s.tileAlpha ?? 0; bindRange('tileAlpha');
       $('anim').value = s.anim || 'none';
       $('anim').onchange = preview;
+      $('season').value = s.season || 'auto';
+      $('season').onchange = preview;
       setIconColor(s.iconColor || 'auto');
       $('shape').value = s.shape || 'island';
       $('shape').onchange = preview;
@@ -504,6 +519,7 @@
         iconColor,
         tileAlpha: +$('tileAlpha').value,
         anim: $('anim').value,
+        season: $('season').value,
         shape: $('shape').value,
         accent,
         grad1: grad[0],

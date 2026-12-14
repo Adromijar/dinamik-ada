@@ -172,6 +172,7 @@ function render() {
   island.style.borderRadius = r + 'px';
   island.style.transform = `translateX(calc(-50% + ${shift}px))`;
   island.classList.toggle('big', st === 'expanded' || st === 'notif');
+  syncFx(st, h);
 
   bubble.classList.toggle('show', showBubble);
   bubble.style.left = `calc(50% + ${shift + w / 2 + gap}px)`;
@@ -307,13 +308,12 @@ function showPage(name, silent = false) {
   const prev = S.page;
   S.page = name;
   document.querySelectorAll('#v-expanded .page').forEach((p) => p.classList.toggle('on', p.id === 'p-' + name));
-  // Metin girilen sayfalarda pencereye odak ver ve ada kapanmasın
-  const needsFocus = !!INPUT_PAGES[name];
-  if (needsFocus) {
+  // Alt sayfalar sabitlenir: sayfa kısalınca fare dışarıda kalsa da ada kapanmasın; dışarı tıklayınca (blur) kapanır
+  if (name !== 'home') {
     S.pinned = true;
     bridge.tool('focus', true);
-    setTimeout(() => $(INPUT_PAGES[name]).focus(), 60);
-  } else if (INPUT_PAGES[prev] || (prev === 'wifi' && S.pinned)) {
+    if (INPUT_PAGES[name]) setTimeout(() => $(INPUT_PAGES[name]).focus(), 60);
+  } else if (S.pinned) {
     S.pinned = false;
     bridge.tool('focus', false);
   }
@@ -453,7 +453,7 @@ function nextNotif() {
     else icon.innerHTML = ICON[n.icon] || ICON.bell;
     icon.classList.toggle('emoji', !!n.emoji && !n.image);
     icon.style.color = n.color || '';
-    icon.style.background = n.image ? '#000' : n.icon === 'color' && n.color ? n.color : '';
+    icon.style.background = n.image === TR_FLAG ? 'transparent' : n.image ? '#000' : n.icon === 'color' && n.color ? n.color : '';
     if (n.icon === 'color') icon.innerHTML = '';
     $('n-title').textContent = n.title || '';
     $('n-body').textContent = n.body || '';
@@ -622,10 +622,109 @@ $('app-search').addEventListener('keydown', (e) => {
 });
 
 // ---------- Açılış karşılaması: hoş geldin → hava → bugünün etkinlikleri ----------
+// ---------- Dönemsel tema ve özel günler ----------
+const TR_FLAG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#e30a17"/><circle cx="425" cy="400" r="200" fill="#fff"/><circle cx="475" cy="400" r="160" fill="#e30a17"/><polygon fill="#fff" points="583.334,400 764.235,458.779 652.431,304.894 652.431,495.106 764.235,341.221"/></svg>');
+const SEASONS = {
+  winter: { emoji: '❄️', fx: 'snow' }, xmas: { emoji: '🎄', fx: 'snow' }, spring: { emoji: '🌸', fx: 'petals' },
+  summer: { emoji: '☀️', fx: 'sun' }, autumn: { emoji: '🍂', fx: 'leaves' },
+};
+function seasonOf(now) {
+  const m = now.getMonth() + 1, d = now.getDate();
+  if ((m === 12 && d >= 20) || (m === 1 && d <= 6)) return 'xmas';
+  return m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn';
+}
+// Hicri takvim (Ümmü'l-Kurâ): Diyanet'le nadiren bir gün kayabilir
+function hijri(now) {
+  const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', day: 'numeric' }).formatToParts(now);
+  return { m: +p.find((x) => x.type === 'month').value, d: +p.find((x) => x.type === 'day').value };
+}
+const nthSunday = (y, mo, n) => { const f = new Date(y, mo, 1).getDay(); return 1 + ((7 - f) % 7) + 7 * (n - 1); };
+function specialDay(now = new Date()) {
+  const m = now.getMonth() + 1, d = now.getDate(), y = now.getFullYear(), hj = hijri(now);
+  const F = { image: TR_FLAG }, mk = (title, body, ic, fx, extra) => ({ title, body, ...(typeof ic === 'string' ? { emoji: ic } : ic), fx, ...extra });
+  if (hj.m === 10 && hj.d <= 3) return mk('Ramazan Bayramınız mübarek olsun', 'Nice huzurlu, sağlıklı bayramlara', '🌙', 'stars');
+  if (hj.m === 12 && hj.d >= 10 && hj.d <= 13) return mk('Kurban Bayramınız mübarek olsun', 'Sevdiklerinle güzel bir bayram dileriz', '🌙', 'stars');
+  if (m === 5 && d === nthSunday(y, 4, 2)) return mk('Anneler Günü', 'Annenin gününü kutlamayı unutma', '💐', 'petals');
+  if (m === 6 && d === nthSunday(y, 5, 3)) return mk('Babalar Günü', 'Babanın gününü kutlamayı unutma', '👔', 'confetti');
+  const T = {
+    '1-1': mk('Mutlu yıllar!', `${y} sana iyi gelsin`, '🎆', 'confetti'),
+    '2-14': mk('Sevgililer Günü', 'Sevdiklerine bir mesaj at', '❤️', 'hearts'),
+    '3-8': mk('Dünya Kadınlar Günü', 'Tüm kadınların günü kutlu olsun', '💐', 'petals'),
+    '3-18': mk('18 Mart Çanakkale Zaferi', 'Şehitlerimizi saygı ve rahmetle anıyoruz', F, 'none', { solemn: true }),
+    '4-23': mk('23 Nisan Ulusal Egemenlik ve Çocuk Bayramı', 'Bayramımız kutlu olsun!', F, 'flag'),
+    '5-1': mk('1 Mayıs Emek ve Dayanışma Günü', 'Emeğin günü kutlu olsun', '✊', 'none'),
+    '5-19': mk("19 Mayıs Atatürk'ü Anma, Gençlik ve Spor Bayramı", 'Bayramımız kutlu olsun!', F, 'flag'),
+    '7-15': mk('15 Temmuz Demokrasi ve Millî Birlik Günü', 'Şehitlerimizi rahmetle anıyoruz', F, 'none', { solemn: true }),
+    '8-30': mk('30 Ağustos Zafer Bayramı', 'Bayramımız kutlu olsun!', F, 'flag'),
+    '10-29': mk('29 Ekim Cumhuriyet Bayramı', `Cumhuriyetimizin ${y - 1923}. yılı kutlu olsun!`, F, 'flag'),
+    '10-31': mk('Cadılar Bayramı', 'Şeker mi, şaka mı?', '🎃', 'bats'),
+    '11-10': mk('10 Kasım', "Gazi Mustafa Kemal Atatürk'ü saygı ve özlemle anıyoruz", '🖤', 'none', { solemn: true }),
+    '11-24': mk('Öğretmenler Günü', 'Tüm öğretmenlerimizin günü kutlu olsun', '🍎', 'confetti'),
+    '12-25': mk('Mutlu Noeller', 'Sıcacık bir gün dileriz', '🎄', 'snow'),
+    '12-31': mk('Yılbaşı gecesi', 'Yeni yıla az kaldı!', '🎉', 'confetti'),
+  };
+  return T[`${m}-${d}`] || null;
+}
+// Bugünün teması: özel gün > ayardaki mevsim ('auto' = takvime göre, 'off' = kapalı)
+function themeNow(now = new Date()) {
+  const pick = S.cfg.season || 'auto';
+  if (pick === 'off') return null;
+  const sp = pick === 'auto' ? specialDay(now) : null;
+  const se = SEASONS[pick] || SEASONS[seasonOf(now)];
+  return sp ? { ...sp, fx: sp.fx === 'none' ? null : sp.fx } : { emoji: se.emoji, fx: se.fx };
+}
+function applySeason() {
+  const t = themeNow(), el = $('season-ic');
+  el.innerHTML = '';
+  if (t && t.image) { const im = document.createElement('img'); im.src = t.image; im.alt = ''; el.appendChild(im); }
+  else if (t) el.textContent = t.emoji;
+  el.title = t && t.title ? t.title : '';
+  render();
+}
+const FX_KIND = {
+  snow: { ch: ['❄', '❅', '❆'], n: 14 }, petals: { ch: ['🌸', '🌼'], n: 9 }, leaves: { ch: ['🍂', '🍁'], n: 9 },
+  hearts: { ch: ['❤️', '💕'], n: 10 }, stars: { ch: ['✨', '⭐'], n: 10 }, bats: { ch: ['🦇', '🎃'], n: 8 }, sun: { ch: ['✨'], n: 6 },
+  confetti: { c: ['#ff453a', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2'], n: 26 }, flag: { c: ['#e30a17', '#ffffff'], n: 26 },
+};
+let fxKind = null;
+function startFx(kind) {
+  const box = $('fx'), k = FX_KIND[kind];
+  box.innerHTML = '';
+  fxKind = kind;
+  if (!k || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < k.n; i++) {
+    const p = document.createElement('i');
+    const R = (a, b) => a + Math.random() * (b - a);
+    p.style.cssText = `--x:${R(0, 100)}%;--t:${-R(0, 8)}s;--d:${R(4, 8)}s;--dx:${R(-30, 30)}px;--r:${R(-200, 200)}deg;--s:${R(9, 15)}px`;
+    if (k.c) { p.className = 'c'; p.style.setProperty('--c', k.c[i % k.c.length]); } else p.textContent = k.ch[i % k.ch.length];
+    box.appendChild(p);
+  }
+}
+// Parçacıklar yalnızca genişlemiş adada (mevsim) ya da özel gün bildiriminde döner; boştayken DOM boş kalır (işlemci)
+function syncFx(st, h) {
+  $('fx').style.setProperty('--h', h + 'px');
+  const n = st === 'notif' && S.notif && S.notif.fx;
+  const t = st === 'expanded' ? themeNow() : null;
+  const want = n || (t && t.fx) || null;
+  if (want !== fxKind) want ? startFx(want) : ($('fx').innerHTML = '', fxKind = null);
+}
+let specialShown = '';
+function showSpecial(force) {
+  if ((S.cfg.season || 'auto') !== 'auto') return;
+  const sp = specialDay(), key = new Date().toDateString();
+  if (!sp || (!force && specialShown === key)) return;
+  specialShown = key;
+  notify({ title: sp.title, body: sp.body, emoji: sp.emoji, image: sp.image, fx: sp.fx === 'none' ? null : sp.fx, duration: 7000, big: true, noLog: true });
+}
+// Gece yarısı geçince tema ve özel gün bildirimi kendiliğinden gelsin
+let seasonDay = new Date().toDateString();
+setInterval(() => { const k = new Date().toDateString(); if (k !== seasonDay) { seasonDay = k; applySeason(); showSpecial(false); } }, 60e3);
+
 function onWelcome(w) {
   const d = new Date(), h = d.getHours();
   const greet = h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler';
   notify({ title: `Hoş geldin, ${w.name}`, body: `${greet} · ${d.getDate()} ${MONTHS_FULL[d.getMonth()]} ${DAYS_FULL[d.getDay()]}`, emoji: '👋', duration: 3500, noLog: true, big: true });
+  showSpecial(true);
   const x = S.weather;
   if (x) {
     const body = [x.max != null ? `En yüksek ${Math.round(x.max)}° · en düşük ${Math.round(x.min)}°` : '', x.feels != null ? `hissedilen ${Math.round(x.feels)}°` : ''].filter(Boolean).join(' · ');
@@ -1477,7 +1576,9 @@ bridge.onCalendar(onCalendar);
 bridge.onConfig((c) => {
   const toolsChanged = JSON.stringify([c.tools, c.customTools]) !== JSON.stringify([S.cfg.tools, S.cfg.customTools]);
   const pinsChanged = JSON.stringify(c.pinnedApps) !== JSON.stringify(S.cfg.pinnedApps);
+  const seasonChanged = c.season !== S.cfg.season;
   S.cfg = { ...S.cfg, ...c };
+  if (seasonChanged) applySeason();
   if (pinsChanged) { renderDock(); if (S.page === 'apps') renderApps(); }
   if (toolsChanged) renderTools(); else updateTiles();
   $('x-stats').hidden = false;

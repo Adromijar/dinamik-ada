@@ -11,6 +11,7 @@ const ical = require('node-ical');
 const WIN_W = 860; // araç kutucukları tek satırda yana genişleyebilsin (16 kutucuğa kadar)
 const WIN_H = 540;
 const ANIMS = ['none', 'flow', 'shimmer', 'pulse'];
+const SEASON_OPTS = ['auto', 'off', 'winter', 'xmas', 'spring', 'summer', 'autumn'];
 const ALL_TOOLS = ['apps', 'notifs', 'games', 'timer', 'calendar', 'screenshot', 'color', 'clipboard', 'awake', 'calc', 'notes', 'mic', 'ocr', 'power', 'ram'];
 const API_PORT = 47800;
 
@@ -72,6 +73,7 @@ const DEFAULTS = {
   iconColor: 'auto',   // simge rengi: 'auto' = vurgu rengi, ya da '#rrggbb'
   tileAlpha: 0,        // kutucuk ve yazıların arkasındaki koyu zemin (%): panel saydamken okunsun
   anim: 'none',        // panel animasyonu: none | flow | shimmer | pulse
+  season: 'auto',      // dönemsel tema: auto (takvim + özel günler) | off | winter | xmas | spring | summer | autumn
   userName: '',        // karşılama ve uygulama menüsündeki ad; boşsa bilgisayar adı
   pinnedApps: [],      // [{id, name, icon, exe}] uygulama menüsünde / mini görev çubuğunda sabitlenenler
 };
@@ -91,6 +93,7 @@ function configPayload() {
     iconColor: settings.iconColor,
     tileAlpha: settings.tileAlpha,
     anim: settings.anim,
+    season: settings.season,
     tools: settings.tools,
     awake: !!awakeId,
     userName: displayName(),
@@ -1156,6 +1159,7 @@ ipcMain.on('settings:preview', (_e, p) => {
   if (p.iconColor === 'auto' || /^#[0-9a-f]{6}$/i.test(p.iconColor)) look.iconColor = p.iconColor;
   if (Number.isFinite(+p.tileAlpha)) look.tileAlpha = Math.max(0, Math.min(80, +p.tileAlpha));
   if (ANIMS.includes(p.anim)) look.anim = p.anim;
+  if (SEASON_OPTS.includes(p.season)) look.season = p.season;
   send('config', { ...configPayload(), ...look });
   updateGlass();
 });
@@ -1178,6 +1182,7 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.iconColor = /^#[0-9a-f]{6}$/i.test(s.iconColor) ? s.iconColor : 'auto';
   settings.tileAlpha = Math.max(0, Math.min(80, Math.round(Number(s.tileAlpha) || 0)));
   settings.anim = ANIMS.includes(s.anim) ? s.anim : 'none';
+  settings.season = SEASON_OPTS.includes(s.season) ? s.season : 'auto';
   settings.showStats = !!s.showStats;
   settings.tools = Array.isArray(s.tools) ? ALL_TOOLS.filter((t) => s.tools.includes(t)) : ALL_TOOLS.slice();
   if (typeof s.autoStart === 'boolean' && s.autoStart !== isAutoStart()) setAutoStart(s.autoStart);
