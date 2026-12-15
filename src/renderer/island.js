@@ -520,9 +520,10 @@ function renderGames() {
   $('games-state').textContent = g ? (g.err ? 'bağlanılamadı' : '') : 'yükleniyor…';
   box.innerHTML = '';
   if (!g) return;
-  if (!g.list.length) { box.innerHTML = `<div class="cal-empty">${g.err ? 'Mağazalara ulaşılamadı' : 'Şu an bedava oyun yok'}</div>`; return; }
+  if (!g.list.some((x) => !x.dlc)) box.innerHTML = `<div class="cal-empty">${g.err ? 'Mağazalara ulaşılamadı' : 'Şu an bedava oyun yok'}</div>`;
   const day = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
   g.list.forEach((it, i) => {
+    if (it.dlc && !(g.list[i - 1] || {}).dlc) box.insertAdjacentHTML('beforeend', '<div class="apps-sec">DLC <span class="apps-hint">· ana oyun sende olmalı</span></div>');
     const el = document.createElement('div');
     el.className = 'nl game' + (it.url ? '' : ' soon');
     el.innerHTML = '<div class="gm-img"></div><div class="nl-main"><div class="nl-t"></div><div class="nl-b"></div></div><span class="gm-go"></span>';

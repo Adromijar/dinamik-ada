@@ -981,17 +981,18 @@ async function fetchFreeGames() {
         list.push({ store: 'Epic', title: e.title, img, worth: worth !== '0' ? worth : '', ends: cur && cur.endDate, starts: up && up.startDate, url: cur ? `https://store.epicgames.com/purchase?offers=1-${e.namespace}-${e.id}` : null });
       }
     }),
-    get('https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&count=50&cc=tr&l=turkish').then((j) => {
+    // Steam: 998 = oyun, 21 = DLC (DLC'ler listenin altında ayrı gösterilir)
+    ...[['998', false], ['21', true]].map(([cat, dlc]) => get(`https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=${cat}&json=1&count=50&cc=tr&l=turkish`).then((j) => {
       for (const it of j.items || []) {
         const id = (String(it.logo).match(/\/apps\/(\d+)\//) || [])[1];
-        if (id) list.push({ store: 'Steam', title: it.name, img: it.logo, url: `steam://store/${id}` });
+        if (id) list.push({ store: 'Steam', title: it.name, img: it.logo, url: `steam://store/${id}`, dlc });
       }
-    }),
+    })),
     get('https://catalog.gog.com/v1/catalog?limit=20&price=between:0,0&discounted=eq:true&productType=in:game,pack&countryCode=TR&locale=en-US&currencyCode=USD').then((j) => {
       for (const p of j.products || []) list.push({ store: 'GOG', title: p.title, img: p.coverHorizontal, worth: p.price && p.price.base, url: p.storeLink });
     }),
   ]);
-  list.sort((a, b) => !!b.url - !!a.url);
+  list.sort((a, b) => (!!a.dlc - !!b.dlc) || (!!b.url - !!a.url)); // oyunlar, yakında gelenler, en altta DLC'ler
   gamesCache = { type: 'freegames', at: Date.now(), list, err: res.every((r) => r.status === 'rejected') };
   gamesBusy = false;
   send('sys', gamesCache);
