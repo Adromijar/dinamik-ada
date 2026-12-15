@@ -127,6 +127,10 @@
             <input type="text" id="userName" maxlength="40" spellcheck="false" style="width:200px">
           </div>
           <div class="row">
+            <div class="lbl"><b>IsThereAnyDeal anahtarı</b><span>Bedava oyunlar sekmesine Fanatical, IndieGala ve diğer mağazaların dağıtımlarını ekler. isthereanydeal.com/apps/my adresinden ücretsiz alınır.</span></div>
+            <input type="password" id="itadKey" maxlength="40" spellcheck="false" autocomplete="off" style="width:200px">
+          </div>
+          <div class="row">
             <div class="lbl"><b>Windows ile başlat</b><span>Oturum açınca ada kendiliğinden gelsin</span></div>
             <label class="sw"><input type="checkbox" id="autoStart"><i></i></label>
           </div>
@@ -501,6 +505,7 @@
         tools.insertAdjacentHTML('beforeend', `<div class="tool"><div class="ti">${ic}</div><div class="tl"><b>${name}</b><span>${desc}</span></div><label class="sw"><input type="checkbox" data-tool="${t}" ${s.tools.includes(t) ? 'checked' : ''}><i></i></label></div>`);
       }
       $('userName').value = s.userName || '';
+      $('itadKey').value = s.itadKey || '';
       $('userName').placeholder = s.hostname || '';
       $('city').value = s.city || '';
       if (s.cityLabel) $('city-status').innerHTML = `<span class="ok">✓ ${s.cityLabel}</span>`;
@@ -534,6 +539,7 @@
         tools: [...document.querySelectorAll('[data-tool]')].filter((x) => x.checked).map((x) => x.dataset.tool),
         city: $('city').value,
         userName: $('userName').value,
+        itadKey: $('itadKey').value,
         icsUrls: $('ics').value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean),
         reminderMin: +$('rem').value,
       });

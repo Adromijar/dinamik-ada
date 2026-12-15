@@ -76,6 +76,7 @@ const DEFAULTS = {
   anim: 'none',        // panel animasyonu: none | flow | shimmer | pulse
   season: 'auto',      // dönemsel tema: auto (takvim + özel günler) | off | winter | xmas | spring | summer | autumn
   userName: '',        // karşılama ve uygulama menüsündeki ad; boşsa bilgisayar adı
+  itadKey: '',         // IsThereAnyDeal API anahtarı (bedava oyunlar için, isteğe bağlı)
   pinnedApps: [],      // [{id, name, icon, exe}] uygulama menüsünde / mini görev çubuğunda sabitlenenler
 };
 function configPayload() {
@@ -991,7 +992,25 @@ async function fetchFreeGames() {
     get('https://catalog.gog.com/v1/catalog?limit=20&price=between:0,0&discounted=eq:true&productType=in:game,pack&countryCode=TR&locale=en-US&currencyCode=USD').then((j) => {
       for (const p of j.products || []) list.push({ store: 'GOG', title: p.title, img: p.coverHorizontal, worth: p.price && p.price.base, url: p.storeLink });
     }),
+    // IsThereAnyDeal: birçok mağazanın bedava dağıtımları (Fanatical, IndieGala, GOG…); anahtar Ayarlar'dan
+    settings.itadKey && fetch('https://api.isthereanydeal.com/giveaways/v1?limit=50', { headers: { 'ITAD-API-Key': settings.itadKey }, signal: AbortSignal.timeout(15000) })
+      .then((r) => { if (!r.ok) throw new Error('itad ' + r.status); return r.json(); })
+      .then((arr) => {
+        for (const g of arr) {
+          const game = (g.games || [])[0] || {};
+          if (/mobile/i.test(g.title) || !g.url) continue; // telefon oyunları PC kütüphanesine eklenmez
+          // ITAD kuralı: adres (ortaklık etiketi dahil) değiştirilmez; Steam sayfası Steam uygulamasında aynı adresle açılır
+          const url = /^https:\/\/store\.steampowered\.com\//.test(g.url) ? 'steam://openurl/' + g.url : g.url;
+          list.push({ store: ((g.shop && g.shop.name) || 'Mağaza').replace(/ (Game )?Store$/, ''), title: game.title || g.title, img: game.assets && game.assets.banner300, ends: g.expiry, url, dlc: game.type === 'dlc', itad: true });
+        }
+      }),
   ]);
+  // Aynı oyun birden çok kaynaktan gelirse mağazanın kendi kaydı kalsın (Epic'te doğrudan ödeme sayfası açar)
+  const norm = (t) => String(t).toLowerCase().replace(/\s*[-–:]?\s*free on .*$/, '').replace(/[^a-z0-9]/g, '');
+  const seen = new Map();
+  const keyOf = (it) => { const sid = (String(it.url).match(/(?:steam:\/\/store\/|\/app\/)(\d+)/) || [])[1]; return sid ? 's' + sid : norm(it.title); }; // Steam: uygulama numarasıyla
+  for (const it of list) { const k = keyOf(it), o = seen.get(k); if (!o || (o.itad && !it.itad)) seen.set(k, it); }
+  list.length = 0; list.push(...seen.values());
   list.sort((a, b) => (!!a.dlc - !!b.dlc) || (!!b.url - !!a.url)); // oyunlar, yakında gelenler, en altta DLC'ler
   gamesCache = { type: 'freegames', at: Date.now(), list, err: res.every((r) => r.status === 'rejected') };
   gamesBusy = false;
@@ -1227,6 +1246,8 @@ ipcMain.handle('settings:save', async (_e, s) => {
   settings.reminderMin = Math.max(0, Math.min(120, Number(s.reminderMin) || 0));
   settings.hideOn = s.hideOn === 'fullscreen' ? 'fullscreen' : 'maximized';
   settings.userName = String(s.userName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const key = String(s.itadKey || '').trim();
+  if (key !== settings.itadKey && (key === '' || /^[0-9a-f]{40}$/i.test(key))) { settings.itadKey = key; gamesCache = null; }
   saveSettings(true); // kullanıcı Kaydet'e bastı: bozuk dosya olsa da yaz
   previewAppearance = null; previewClear = null;
   send('config', configPayload());
