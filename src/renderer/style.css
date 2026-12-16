@@ -478,3 +478,7 @@ body.offscreen #fx i { animation-play-state: paused; }
 body.offscreen *, body.offscreen *::before, body.offscreen *::after { animation-play-state: paused !important; }
 /* Görünmeyen görünümlerdeki animasyonlar (görev çubuğu parlaması vb.) boşuna kare çizmesin */
 .view:not(.active) *, .view:not(.active) *::before, .view:not(.active) *::after { animation-play-state: paused !important; }
+/* Bedava oyunlar listesi kaydırılabilir olduğu belli olsun */
+#games-list { max-height: 300px; padding-right: 4px; }
+#games-list::-webkit-scrollbar { width: 5px; }
+#games-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .28); border-radius: 3px; }

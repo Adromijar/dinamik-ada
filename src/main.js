@@ -983,7 +983,7 @@ async function fetchFreeGames() {
       }
     }),
     // Steam: 998 = oyun, 21 = DLC (DLC'ler listenin altında ayrı gösterilir)
-    ...[['998', false], ['21', true]].map(([cat, dlc]) => get(`https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=${cat}&json=1&count=50&cc=tr&l=turkish`).then((j) => {
+    ...[['998', false], ['21', true]].map(([cat, dlc]) => get(`https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=${cat}&json=1&count=50&cc=tr&l=english`).then((j) => {
       for (const it of j.items || []) {
         const id = (String(it.logo).match(/\/apps\/(\d+)\//) || [])[1];
         if (id) list.push({ store: 'Steam', title: it.name, img: it.logo, url: `steam://store/${id}`, dlc });
@@ -1004,13 +1004,27 @@ async function fetchFreeGames() {
           list.push({ store: ((g.shop && g.shop.name) || 'Mağaza').replace(/ (Game )?Store$/, ''), title: game.title || g.title, img: game.assets && game.assets.banner300, ends: g.expiry, url, dlc: game.type === 'dlc', itad: true });
         }
       }),
+    // ITAD indirim listesi, %100 indirimliler (Microsoft Store vb. dağıtım listesinde olmayanlar)
+    settings.itadKey && fetch('https://api.isthereanydeal.com/deals/v2?country=TR&sort=-cut&limit=50', { headers: { 'ITAD-API-Key': settings.itadKey }, signal: AbortSignal.timeout(15000) })
+      .then((r) => { if (!r.ok) throw new Error('itad deals ' + r.status); return r.json(); })
+      .then((j) => {
+        for (const d of j.list || []) {
+          if (!d.deal || d.deal.cut < 100 || !d.deal.url) continue;
+          list.push({ store: ((d.deal.shop && d.deal.shop.name) || 'Mağaza').replace(/ (Game )?Store$/, ''), title: d.title, img: d.assets && d.assets.banner300, ends: d.deal.expiry, worth: d.deal.regular && `${d.deal.regular.amount} ${d.deal.regular.currency}`, url: d.deal.url, dlc: d.type === 'dlc', itad: true });
+        }
+      }),
   ]);
   // Aynı oyun birden çok kaynaktan gelirse mağazanın kendi kaydı kalsın (Epic'te doğrudan ödeme sayfası açar)
   const norm = (t) => String(t).toLowerCase().replace(/\s*[-–:]?\s*free on .*$/, '').replace(/[^a-z0-9]/g, '');
-  const seen = new Map();
-  const keyOf = (it) => { const sid = (String(it.url).match(/(?:steam:\/\/store\/|\/app\/)(\d+)/) || [])[1]; return sid ? 's' + sid : norm(it.title); }; // Steam: uygulama numarasıyla
-  for (const it of list) { const k = keyOf(it), o = seen.get(k); if (!o || (o.itad && !it.itad)) seen.set(k, it); }
-  list.length = 0; list.push(...seen.values());
+  // Steam numarası ya da ad eşleşirse aynı ürün (ITAD kısa bağlantılarında numara yok)
+  const keysOf = (it) => { const sid = (String(it.url).match(/(?:steam:\/\/store\/|\/app\/)(\d+)/) || [])[1]; return sid ? ['s' + sid, norm(it.title)] : [norm(it.title)]; };
+  const seen = new Map(), out = [];
+  for (const it of list) {
+    const ks = keysOf(it), i = ks.map((k) => seen.get(k)).find((x) => x !== undefined);
+    if (i === undefined) { ks.forEach((k) => seen.set(k, out.length)); out.push(it); }
+    else if (out[i].itad && !it.itad) { ks.forEach((k) => seen.set(k, i)); out[i] = it; }
+  }
+  list.length = 0; list.push(...out);
   list.sort((a, b) => (!!a.dlc - !!b.dlc) || (!!b.url - !!a.url)); // oyunlar, yakında gelenler, en altta DLC'ler
   gamesCache = { type: 'freegames', at: Date.now(), list, err: res.every((r) => r.status === 'rejected') };
   gamesBusy = false;

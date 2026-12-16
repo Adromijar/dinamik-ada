@@ -517,7 +517,7 @@ function renderNotifs() {
 function renderGames() {
   const box = $('games-list');
   const g = S.games;
-  $('games-state').textContent = g ? (g.err ? 'bağlanılamadı' : '') : 'yükleniyor…';
+  $('games-state').textContent = g ? (g.err ? 'bağlanılamadı' : `${g.list.filter((x) => !x.dlc && x.url).length} oyun`) : 'yükleniyor…';
   box.innerHTML = '';
   if (!g) return;
   if (!g.list.some((x) => !x.dlc)) box.innerHTML = `<div class="cal-empty">${g.err ? 'Mağazalara ulaşılamadı' : 'Şu an bedava oyun yok'}</div>`;
