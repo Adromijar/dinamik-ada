@@ -344,6 +344,7 @@ function sendWallpaper(force = false) {
 let lastCpu = null;
 let lastNet = null;
 let lastStats = null;
+let fps = 0; // tam ekran oyunun FPS'i (yardımcıdan), oyun yoksa 0
 function cpuTimes() {
   let idle = 0, total = 0;
   for (const c of os.cpus()) {
@@ -363,7 +364,7 @@ function sampleStats() {
   lastCpu = now;
   const total = os.totalmem();
   const used = total - os.freemem();
-  lastStats = { cpu, memUsed: used, memTotal: total, rx: lastStats?.rx ?? null, tx: lastStats?.tx ?? null };
+  lastStats = { fps, cpu, memUsed: used, memTotal: total, rx: lastStats?.rx ?? null, tx: lastStats?.tx ?? null };
   send('stats', lastStats);
   helperCommand('net'); // ağ sayaçlarını iste (cevap: type=net)
 }
@@ -845,6 +846,7 @@ function startHelper() {
       lastMonitors = msg.list || [];
       updatePresence();
     } else if (msg.type === 'net') onNet(msg);
+    else if (msg.type === 'fps') fps = msg.v; // sıradaki stats ile gider
     else if (msg.type === 'ocr') onOcr(msg);
     else if (msg.type === 'trimmed') onTrimmed();
     else if (msg.type === 'wallpapers') onWallpapers(msg.list || []);
@@ -860,6 +862,7 @@ function startHelper() {
   helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
   helper.on('exit', (code) => {
     helper = null;
+    fps = 0;
     if (quitting) return;
     const delay = Math.min(30000, 1000 * 2 ** helperRestarts++);
     console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);

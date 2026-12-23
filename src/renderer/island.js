@@ -980,12 +980,14 @@ function onStats(s) {
   if (s.cpu != null) { $('st-cpu').textContent = `%${Math.round(s.cpu)}`; level($('st-cpu-bar'), s.cpu); }
   $('st-ram').textContent = `${fmtGB(s.memUsed)}/${fmtGB(s.memTotal)} GB`;
   level($('st-ram-bar'), ramPct);
+  $('st-fps-box').hidden = !s.fps;
+  if (s.fps) $('st-fps').textContent = s.fps;
   $('st-down').textContent = '↓ ' + fmtBytes(s.rx);
   $('st-up').textContent = '↑ ' + fmtBytes(s.tx);
   $('st-cpu-bar').parentElement.parentElement.title = 'İşlemci kullanımı';
   // Boştaki adada kısa özet
   const mini = $('idle-stats');
-  const txt = S.cfg.showStats && s.cpu != null ? `CPU <b>%${Math.round(s.cpu)}</b> RAM <b>%${Math.round(ramPct)}</b>` : '';
+  const txt = S.cfg.showStats && s.cpu != null ? `CPU <b>%${Math.round(s.cpu)}</b> RAM <b>%${Math.round(ramPct)}</b>${s.fps ? ` FPS <b>${s.fps}</b>` : ''}` : '';
   if (mini.innerHTML !== txt) { mini.innerHTML = txt; if (current === 'idle') render(); }
 }
 

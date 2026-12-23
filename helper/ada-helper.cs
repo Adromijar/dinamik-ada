@@ -704,6 +704,7 @@ public static class AdaWin {
     }
 
     public static int SelfPid = 0;
+    public static volatile int FullPid = 0; // en üstteki tam ekran pencerenin süreci (FPS için), yoksa 0
     static readonly string[] IgnoreClass = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "TopLevelWindowForOverflowXamlIsland" };
 
     public static void InitDpi() {
@@ -727,6 +728,7 @@ public static class AdaWin {
         var info = new System.Collections.Generic.Dictionary<IntPtr, MONITORINFO>();
         var busy = new System.Collections.Generic.Dictionary<IntPtr, string>();   // "fullscreen" | "maximized"
         var who = new System.Collections.Generic.Dictionary<IntPtr, string>();
+        int full = 0;
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref RECT r, IntPtr l) => {
             var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
             if (GetMonitorInfo(m, ref mi)) { mons.Add(m); info[m] = mi; }
@@ -753,6 +755,7 @@ public static class AdaWin {
             if (wr.L <= mr.L && wr.T <= mr.T && wr.R >= mr.R && wr.B >= mr.B) kind = "fullscreen";
             else if (IsZoomed(h)) kind = "maximized";
             if (kind == null) return true;
+            if (full == 0 && kind == "fullscreen") full = pid;
             string prev;
             if (!busy.TryGetValue(mon, out prev) || (prev == "maximized" && kind == "fullscreen")) {
                 busy[mon] = kind;
@@ -762,6 +765,7 @@ public static class AdaWin {
             return true;
         }, IntPtr.Zero);
 
+        FullPid = full;
         var sb = new System.Text.StringBuilder("[");
         for (int i = 0; i < mons.Count; i++) {
             var m = mons[i]; var r = info[m].rcMonitor;
@@ -1332,10 +1336,20 @@ public static class Program {
         forceMedia = true;
     }
 
+    // Oyun tam ekranken ve ada görünürken ölçer; oyun yokken hiçbir şey dinlenmez
+    static int fpsPid = 0, fpsLast = 0;
+    static void PollFps() {
+        int want = hidden ? 0 : AdaWin.FullPid, v = 0;
+        if (want != fpsPid) { fpsPid = want; if (want == 0) AdaFps.Stop(); else AdaFps.Start(want); }
+        else if (want != 0) v = AdaFps.Read();
+        if (v != fpsLast) { fpsLast = v; Emit("{\"type\":\"fps\",\"v\":" + v + "}"); }
+    }
+
     public static int Main(string[] args) {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-SelfPid") int.TryParse(args[i + 1], out AdaWin.SelfPid);
         AdaWin.InitDpi(); // cam penceresi fiziksel pikselle konumlanır; stdin okunmadan önce
+        AdaFps.Stop(); // zorla kapatılmışsa önceki dinleme oturumu Windows'ta açık kalır
         AdaInput.Start();
         AdaWin.StartWatcher();
         mgr = Await(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
@@ -1345,7 +1359,8 @@ public static class Program {
             while ((line = AdaInput.Next()) != null) {
                 try { Command(line); } catch (Exception e) { Emit("{\"type\":\"error\",\"where\":\"command\",\"message\":" + J(e.Message) + "}"); }
             }
-            if (AdaInput.Closed) return 0; // Electron kapandı
+            if (AdaInput.Closed) { AdaFps.Stop(); return 0; } // Electron kapandı
+            if (tick % 10 == 0) PollFps();
             if (!hidden) {
                 PollVolume();
                 if (tick % 5 == 0) PollMic(); // Discord vb. başka yerden susturursa da adada görünsün

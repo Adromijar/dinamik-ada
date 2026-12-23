@@ -223,9 +223,10 @@ body.appear #island { animation: appear .55s var(--spring); }
 #s-net.off { color: var(--red); }
 
 /* Sistem bilgisi */
-#x-stats { display: flex; align-items: center; gap: 14px; padding-top: 9px; font-size: 11.5px; }
+#x-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-top: 9px; font-size: 11.5px; }
 #x-stats[hidden] { display: none; }
 .stat { display: flex; align-items: center; gap: 6px; }
+.stat[hidden] { display: none; }
 #s-dev { flex: 1; display: flex; flex-direction: row-reverse; justify-content: center; gap: 12px; } /* ortada; yeni cihazlar sola eklenir */
 #s-dev:empty { display: none; }
 .devs .dev { display: inline-flex; align-items: center; gap: 3px; }

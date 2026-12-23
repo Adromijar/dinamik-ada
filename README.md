@@ -17,7 +17,7 @@
 | Zamanlayıcı | Turuncu geri sayım. Müzik de çalıyorsa yanda ilerleme halkası olan ayrı bir kabarcık |
 | Ses değişti | Kısa süre görünen ses çubuğu |
 | Bildirim | Geniş hap: simge, başlık, metin (tıklayınca kapanır) |
-| Fareyle üzerine gelince | Medya kontrolleri, araç kutucukları, hava durumu, ses kaydırıcısı, CPU / RAM / ağ hızı |
+| Fareyle üzerine gelince | Medya kontrolleri, araç kutucukları, hava durumu, ses kaydırıcısı, CPU / RAM / FPS (tam ekran oyun) / ağ hızı |
 
 - **Araçlar:** zamanlayıcı, takvim, ekran görüntüsü, renk seçici (ekrandan HEX), pano geçmişi, ekranı uyanık tutma, hesap makinesi, notlar, mikrofonu sustur, ekrandan yazı kopyalama (OCR), kapatma/uyku zamanlayıcısı, RAM boşaltma. Ayarlardan açılıp kapatılabilir.
 - **Hızlı kontroller:** ses yüzdesi ve kaydırıcısı, ses çıkışı değiştirme (kulaklık ↔ hoparlör), Wi-Fi ve Bluetooth sayfaları (aç/kapat, ağlara bağlanma, eşleşmiş cihazlar).
