@@ -988,6 +988,8 @@ function onStats(s) {
   // Boştaki adada kısa özet
   const mini = $('idle-stats');
   const txt = S.cfg.showStats && s.cpu != null ? `CPU <b>%${Math.round(s.cpu)}</b> RAM <b>%${Math.round(ramPct)}</b>${s.fps ? ` FPS <b>${s.fps}</b>` : ''}` : '';
+  const f = S.cfg.showStats && s.fps ? `FPS <b>${s.fps}</b>` : '';
+  for (const el of document.querySelectorAll('[data-fps]')) if (el.innerHTML !== f) el.innerHTML = f;
   if (mini.innerHTML !== txt) { mini.innerHTML = txt; if (current === 'idle') render(); }
 }
 

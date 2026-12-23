@@ -765,7 +765,7 @@ public static class AdaWin {
             return true;
         }, IntPtr.Zero);
 
-        FullPid = full;
+        FullPid = mons.Count > 1 ? full : 0; // tek ekranda oyun açıkken ada zaten görünmez, boşuna ölçme
         var sb = new System.Text.StringBuilder("[");
         for (int i = 0; i < mons.Count; i++) {
             var m = mons[i]; var r = info[m].rcMonitor;
@@ -1336,13 +1336,15 @@ public static class Program {
         forceMedia = true;
     }
 
-    // Oyun tam ekranken ve ada görünürken ölçer; oyun yokken hiçbir şey dinlenmez
-    static int fpsPid = 0, fpsLast = 0;
+    // Yalnızca tam ekran pencere varken ölçer. game: o pencere en az bir kare üretti (video/tarayıcı değil, oyun);
+    // yükleme ekranında FPS 0 olsa da pencere kapanana dek true kalır, ada gidip gelmesin
+    static int fpsPid = 0, fpsLast = 0; static bool fpsGame = false, gameLast = false;
     static void PollFps() {
-        int want = hidden ? 0 : AdaWin.FullPid, v = 0;
-        if (want != fpsPid) { fpsPid = want; if (want == 0) AdaFps.Stop(); else AdaFps.Start(want); }
+        int want = AdaWin.FullPid, v = 0;
+        if (want != fpsPid) { fpsPid = want; fpsGame = false; if (want == 0) AdaFps.Stop(); else AdaFps.Start(want); }
         else if (want != 0) v = AdaFps.Read();
-        if (v != fpsLast) { fpsLast = v; Emit("{\"type\":\"fps\",\"v\":" + v + "}"); }
+        if (v > 0) fpsGame = true;
+        if (v != fpsLast || fpsGame != gameLast) { fpsLast = v; gameLast = fpsGame; Emit("{\"type\":\"fps\",\"v\":" + v + ",\"game\":" + (fpsGame ? "true" : "false") + "}"); }
     }
 
     public static int Main(string[] args) {
