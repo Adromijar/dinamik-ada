@@ -345,7 +345,6 @@ let lastCpu = null;
 let lastNet = null;
 let lastStats = null;
 let fps = 0; // tam ekran oyunun FPS'i (yardımcıdan), oyun yoksa 0
-let gameOn = false; // tam ekran oyun açık
 function cpuTimes() {
   let idle = 0, total = 0;
   for (const c of os.cpus()) {
@@ -779,7 +778,7 @@ function pickDisplay() {
   const primary = screen.getPrimaryDisplay();
   const busy = new Set();
   for (const m of lastMonitors) {
-    const isBusy = m.busy === 'fullscreen' || (m.busy === 'maximized' && settings.hideOn === 'maximized' && !gameOn); // oyunda FPS görünsün: büyütülmüş pencerenin üstünde dur
+    const isBusy = m.busy === 'fullscreen' || (m.busy === 'maximized' && settings.hideOn === 'maximized');
     if (!isBusy) continue;
     const dip = screen.screenToDipRect(null, { x: m.x, y: m.y, width: m.w, height: m.h });
     busy.add(screen.getDisplayMatching(dip).id);
@@ -849,11 +848,7 @@ function startHelper() {
     } else if (msg.type === 'net') onNet(msg);
     else if (msg.type === 'fps') {
       fps = msg.v; // sıradaki stats ile gider
-      if (gameOn !== msg.game) {
-        gameOn = msg.game;
-        if (lastStats) { lastStats.fps = fps; send('stats', lastStats); } // oyun kapanınca eski sayı kalmasın
-        updatePresence();
-      }
+      if (!fps && lastStats) { lastStats.fps = 0; send('stats', lastStats); } // oyun kapanınca ya da ada gizlenince eski sayı kalmasın
     }
     else if (msg.type === 'ocr') onOcr(msg);
     else if (msg.type === 'trimmed') onTrimmed();
@@ -870,7 +865,7 @@ function startHelper() {
   helper.stderr.on('data', (d) => console.warn('[helper:stderr]', d.toString().trim()));
   helper.on('exit', (code) => {
     helper = null;
-    fps = 0; gameOn = false;
+    fps = 0;
     if (quitting) return;
     const delay = Math.min(30000, 1000 * 2 ** helperRestarts++);
     console.warn(`[helper] çıktı (kod ${code}), ${delay} ms sonra yeniden başlatılıyor`);
